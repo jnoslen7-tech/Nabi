@@ -417,3 +417,45 @@ describe('score flavor text', () => {
     expect(scoreFlavor(0, 25)).toMatch(/never left the ground/);
   });
 });
+
+describe('action validation (found by the TS/SQL parity suite)', () => {
+  const twoP = () => rig(createGame(settings({ suits: 6 }), 1), 1, [['rainbow', 1], ['red', 1], ['blue', 2], ['green', 3], ['white', 4]]);
+
+  it('rejects clue targets that are not an integer seat in range', () => {
+    const g = twoP();
+    const clue = { kind: 'number', number: 1 } as const;
+    for (const targetPlayer of [-1, 2, 0.5, '1' as unknown as number]) {
+      expect(() => applyAction(g, 0, { type: 'clue', targetPlayer, clue })).toThrow(/No such player/);
+    }
+    // A string seat must not slip past the self-clue check.
+    const p1 = applyAction(g, 0, { type: 'clue', targetPlayer: 1, clue });
+    expect(() => applyAction(p1, 1, { type: 'clue', targetPlayer: '1' as unknown as number, clue })).toThrow(/No such player/);
+  });
+
+  it('rejects clue values that are not a color in play (never rainbow) or a number 1-5', () => {
+    const g = twoP();
+    const bad = [
+      { kind: 'color', color: 'rainbow' },
+      { kind: 'color', color: 'purple' },
+      { kind: 'number', number: 0 },
+      { kind: 'number', number: 6 },
+      { kind: 'suit', color: 'red' },
+    ];
+    for (const clue of bad) {
+      expect(() => applyAction(g, 0, { type: 'clue', targetPlayer: 1, clue: clue as never })).toThrow(/Invalid clue/);
+    }
+  });
+
+  it('stores clues in canonical form', () => {
+    const g = twoP();
+    const next = applyAction(g, 0, { type: 'clue', targetPlayer: 1, clue: { kind: 'color', color: 'red', extra: 1 } as never });
+    expect(next.lastClue?.clue).toEqual({ kind: 'color', color: 'red' });
+  });
+
+  it('rejects reorders with string ids or a non-array order', () => {
+    const g = createGame(settings(), 1);
+    const ids = g.hands[0].map((c) => c.id);
+    expect(() => reorderHand(g, 0, [String(ids[0]), ...ids.slice(1)] as never)).toThrow(/permutation/);
+    expect(() => reorderHand(g, 0, null as never)).toThrow(/permutation/);
+  });
+});
