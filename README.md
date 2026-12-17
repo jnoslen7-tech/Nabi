@@ -15,18 +15,21 @@ product spec.
 | Card ids carry no card identity | ✅ done — ids assigned after the shuffle in both engines (migration `002`) |
 | TS ↔ SQL engine parity | ✅ done — 216 bot-played games through both engines in an in-process Postgres (PGlite), `src/engine/__tests__/sql/` |
 | CI | ✅ `npm test` + `npm run build` on every push and PR (`.github/workflows/ci.yml`) |
+| Installable app (PWA) | ✅ manifest, placeholder icons, iOS meta tags, push-only service worker (`public/sw.js`, no caching) |
+| "Your turn" alerts (Web Push, incl. iPhone/iPad) | ✅ code done — migration `003`, Edge Function `supabase/functions/send-turn-push/`, state-aware setting. ⏳ needs deployment: keys, Vault entries and env listed in [`SETUP.md`](SETUP.md#4-turn-alerts-web-push) |
 
 With no `.env`, the app runs in **demo mode** (in-memory, hotseat — add local players in the
 lobby and switch seats from the banner). With `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`
 set in `.env`, the app uses the Supabase backend — real multiplayer across devices. The
-one-time database setup is in [`SETUP.md`](SETUP.md).
+one-time database setup is in [`SETUP.md`](SETUP.md). Turn alerts additionally need
+`VITE_VAPID_PUBLIC_KEY` plus the server-side pieces in SETUP.md's "Turn alerts" section.
 
 ## Run it
 
 ```bash
 npm install
 npm run dev        # local dev server
-npm test           # engine unit tests + TS/SQL parity suite (~30 s)
+npm test           # engine + push unit tests, TS/SQL parity and migration suites (~30 s)
 npm run build      # production build → dist/
 ```
 
@@ -44,6 +47,9 @@ npm run build      # production build → dist/
 - `src/engine/__tests__/sql/` — parity suite: loads `supabase/migrations/*.sql` into PGlite and
   plays seeded bot games through both engines, comparing state and every seat's view each step.
 - `src/backend/` — the thin `GameBackend` interface and the in-memory `MockBackend`.
-- `src/lib/supabase.ts` — the **only** file that reads Supabase credentials.
+- `src/lib/supabase.ts` — the **only** file that reads Supabase credentials (and the VAPID public key).
+- `src/lib/push.ts`, `src/components/TurnAlerts.tsx`, `public/sw.js` — Web Push turn alerts, client side.
+- `supabase/functions/send-turn-push/` — the Edge Function that sends them; `logic.ts` holds every
+  decision (recipients, staleness, payload) as pure code, unit-tested in `src/lib/__tests__/`.
 - `src/screens/`, `src/components/` — React UI (home → lobby → game → end).
 - `src/styles.css` — the night-sky / lantern theme.
