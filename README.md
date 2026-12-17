@@ -11,11 +11,13 @@ product spec.
 | 1. Game engine (pure functions + unit tests) | ✅ done — `src/engine/`, 41 unit tests |
 | 2. Full UI in mock/demo mode | ✅ done — lobby, settings, board, preferences, end screen |
 | 3. `GameBackend` interface + `MockBackend` | ✅ done — `src/backend/` |
-| 4. `SupabaseBackend` + migration SQL + `SETUP.md` | ✅ done — see [`SETUP.md`](SETUP.md) (one-time dashboard step: run migrations 001 and 002) |
+| 4. `SupabaseBackend` + migration SQL + `SETUP.md` | ✅ done — see [`SETUP.md`](SETUP.md) (one-time dashboard step: run migrations 001 through 004) |
 | Card ids carry no card identity | ✅ done — ids assigned after the shuffle in both engines (migration `002`) |
 | TS ↔ SQL engine parity | ✅ done — 216 bot-played games through both engines in an in-process Postgres (PGlite), `src/engine/__tests__/sql/` |
 | CI | ✅ `npm test` + `npm run build` on every push and PR (`.github/workflows/ci.yml`) |
 | Installable app (PWA) | ✅ manifest, placeholder icons, iOS meta tags, push-only service worker (`public/sw.js`, no caching) |
+| Group stats | ✅ code done — migration `004`, `get_stats` RPC, Stats view in lobby and end screen (hidden in demo mode). ⏳ run `004_stats.sql` in the SQL editor ([SETUP.md](SETUP.md#applying-004-group-stats-to-an-existing-project)) |
+| Remembered choices | ✅ last name and the host's last-used settings, per device |
 | "Your turn" alerts (Web Push, incl. iPhone/iPad) | ✅ code done — migration `003`, Edge Function `supabase/functions/send-turn-push/`, state-aware setting. ⏳ needs deployment: keys, Vault entries and env listed in [`SETUP.md`](SETUP.md#4-turn-alerts-web-push) |
 
 With no `.env`, the app runs in **demo mode** (in-memory, hotseat — add local players in the

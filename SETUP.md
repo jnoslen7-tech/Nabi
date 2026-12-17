@@ -13,7 +13,8 @@ Everything is done from the Supabase web dashboard. Total time: ~3 minutes.
 6. You should see **"Success. No rows returned"**. Warnings about
    "policy ... does not exist, skipping" are fine — the script is safe to re-run.
 7. Repeat steps 3–6 with [`supabase/migrations/002_shuffle_card_ids.sql`](supabase/migrations/002_shuffle_card_ids.sql),
-   then with [`supabase/migrations/003_push_turn_alerts.sql`](supabase/migrations/003_push_turn_alerts.sql).
+   then with [`supabase/migrations/003_push_turn_alerts.sql`](supabase/migrations/003_push_turn_alerts.sql),
+   then with [`supabase/migrations/004_stats.sql`](supabase/migrations/004_stats.sql).
    003 is safe to run before turn alerts are configured: until the pieces in
    [Turn alerts](#4-turn-alerts-web-push) exist, it simply sends nothing.
 
@@ -35,6 +36,24 @@ If you already ran `001_init.sql` before migration 002 existed, run 002 once on 
 New projects don't need this section: step 1 above already runs every file in order.
 Existing projects run 003 the same way (copy, paste, **Run**); it only adds a table, a
 column, functions and a trigger, and it never touches game data.
+
+## Applying 004 (group stats) to an existing project
+
+Run [`supabase/migrations/004_stats.sql`](supabase/migrations/004_stats.sql) once, the same way
+(copy, paste, **Run**). It:
+
+- adds `match_results.group_key` (a generated column: the players' names trimmed, lower-cased and
+  sorted) and fills it in for every game already recorded, so existing history counts right away;
+- adds the `get_stats` RPC the app's Stats view calls;
+- stops clients reading `match_results` directly (drops `match_results_public_read` and the
+  `select` grant). Only `get_stats` reads it now.
+
+Until 004 is run, the app works as before except that the Stats button shows an error
+("Could not find the function public.get_stats"). Like 002, if you ever re-run 001, run 004 again
+after it: 001 would make `match_results` publicly readable again.
+
+Verify: `select group_key, player_names from public.match_results limit 5;` shows keys such as
+`["ken", "maria"]`.
 
 ## 2. Verify Realtime is on for the `rooms` table
 
@@ -152,6 +171,8 @@ taps **Turn on turn alerts** in the lobby or ⚙ preferences.
   cards are stripped to card-id + accumulated clue knowledge; partners' cards
   are face-up. Your own card identities never leave the server, and card ids
   are assigned after the shuffle, so an id says nothing about the card.
+- `match_results` (finished games) is not readable by clients; the `get_stats` RPC
+  (same token check) returns only the stats of the group seated in the caller's room.
 - `rooms` and `players` are publicly readable but contain no hidden
   information; Realtime broadcasts only a version bump on `rooms` ("something
   changed — refetch your view").
@@ -167,6 +188,7 @@ taps **Turn on turn alerts** in the lobby or ⚙ preferences.
 | Symptom | Cause / fix |
 | --- | --- |
 | "Could not find the function public.create_room" | Migration not run — repeat step 1. |
+| Stats button: "Could not find the function public.get_stats" | Migration 004 not run. See [Applying 004](#applying-004-group-stats-to-an-existing-project). |
 | "Rematch is only available after a game ends" | Expected after 002: rematch is offered from the end screen only. |
 | "Not authorized for this room" | Browser storage was cleared; rejoin with the room code to get a fresh seat. |
 | Moves only appear after ~2.5 s | Realtime is off — check step 2 (polling fallback is carrying the game). |
