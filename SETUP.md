@@ -2,7 +2,7 @@
 
 Everything is done from the Supabase web dashboard. Total time: ~3 minutes.
 
-## 1. Run the migration
+## 1. Run the migrations
 
 1. Open your project dashboard: `https://supabase.com/dashboard/project/<your-project-ref>`
 2. In the left sidebar, click **SQL Editor**.
@@ -12,6 +12,24 @@ Everything is done from the Supabase web dashboard. Total time: ~3 minutes.
 5. Click **Run** (or press Cmd/Ctrl-Enter).
 6. You should see **"Success. No rows returned"**. Warnings about
    "policy ... does not exist, skipping" are fine — the script is safe to re-run.
+7. Repeat steps 3–6 with [`supabase/migrations/002_shuffle_card_ids.sql`](supabase/migrations/002_shuffle_card_ids.sql).
+
+## Applying 002 to an existing project
+
+If you already ran `001_init.sql` before migration 002 existed, run 002 once on top of it:
+
+1. Dashboard → **SQL Editor** → **New query**.
+2. Open [`supabase/migrations/002_shuffle_card_ids.sql`](supabase/migrations/002_shuffle_card_ids.sql),
+   copy the entire file, paste it in, and click **Run**. Expect **"Success. No rows returned"**.
+   There is no need to re-run 001. 002 only replaces functions, so no data is touched.
+   ⚠️ If you ever re-run 001 later, run 002 again right after it: 001 would put the old
+   functions back.
+3. Verify: run `select public.hanabi_new_game('{"playerCount":2,"maxClues":8,"errorsAllowed":3,"suits":5,"allowDiscardAtMaxClues":false}'::jsonb)->'hands'->0;`
+   a few times. The ids should not track the cards (in the old version id 0 was always a red 1).
+4. Games already in progress keep their old, decodable ids. Finish or abandon them and start a
+   fresh deal (Rematch or a new room); every deal from now on uses the new ids.
+
+New projects don't need this section: step 1 above already runs both files in order.
 
 ## 2. Verify Realtime is on for the `rooms` table
 
@@ -54,7 +72,8 @@ Supabase backend; without them it falls back to demo mode.
   spectator forgeries are all rejected in the database.
 - `get_snapshot` returns each caller **only their redacted view**: their own
   cards are stripped to card-id + accumulated clue knowledge; partners' cards
-  are face-up. Your own card identities never leave the server.
+  are face-up. Your own card identities never leave the server, and card ids
+  are assigned after the shuffle, so an id says nothing about the card.
 - `rooms` and `players` are publicly readable but contain no hidden
   information; Realtime broadcasts only a version bump on `rooms` ("something
   changed — refetch your view").
@@ -65,6 +84,7 @@ Supabase backend; without them it falls back to demo mode.
 | Symptom | Cause / fix |
 | --- | --- |
 | "Could not find the function public.create_room" | Migration not run — repeat step 1. |
+| "Rematch is only available after a game ends" | Expected after 002: rematch is offered from the end screen only. |
 | "Not authorized for this room" | Browser storage was cleared; rejoin with the room code to get a fresh seat. |
 | Moves only appear after ~2.5 s | Realtime is off — check step 2 (polling fallback is carrying the game). |
 | App shows "Demo mode" banner | `.env` missing/blank, or the dev server wasn't restarted after editing it. |
