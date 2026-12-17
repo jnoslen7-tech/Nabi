@@ -39,7 +39,11 @@ export function validateSettings(s: GameSettings): void {
 export function createGame(settings: GameSettings, seed: number = Date.now() >>> 0): GameState {
   validateSettings(settings);
   const rng = makeRng(seed);
-  const deck = shuffle(createDeck(settings.suits), rng);
+  // Ids are assigned AFTER the shuffle (id = position in the shuffled deck), so
+  // an id carries no information about the card's color or number. Players
+  // receive their own cards as { id, knowledge }; ids assigned in
+  // construction order would let them decode their hand.
+  const deck = shuffle(createDeck(settings.suits), rng).map((card, i) => ({ ...card, id: i }));
 
   const hands: Card[][] = [];
   for (let p = 0; p < settings.playerCount; p++) {
