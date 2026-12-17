@@ -11,7 +11,7 @@ import {
   maxScore,
   reorderHand,
 } from '../game';
-import { getPlayerView, scoreFlavor } from '../view';
+import { getPlayerView, scoreBand, scoreFlavor } from '../view';
 import {
   DEFAULT_SETTINGS,
   HAND_SIZE,
@@ -405,16 +405,24 @@ describe('immutability', () => {
   });
 });
 
-describe('score flavor text', () => {
-  it('covers the standard tiers', () => {
-    expect(scoreFlavor(25, 25)).toMatch(/Legendary/);
-    expect(scoreFlavor(24, 25)).toMatch(/Extraordinary/);
-    expect(scoreFlavor(21, 25)).toMatch(/Excellent/);
-    expect(scoreFlavor(16, 25)).toMatch(/Very good/);
-    expect(scoreFlavor(11, 25)).toMatch(/Honorable/);
-    expect(scoreFlavor(6, 25)).toMatch(/modest/);
-    expect(scoreFlavor(1, 25)).toMatch(/scattered sparks/);
-    expect(scoreFlavor(0, 25)).toMatch(/never left the ground/);
+describe('score bands', () => {
+  const bandsFor = (max: number) => Array.from({ length: max + 1 }, (_, score) => scoreBand(score, max));
+  const runs = (bands: number[]) => [0, 1, 2, 3, 4, 5].map((b) => bands.lastIndexOf(b));
+
+  it("uses the rulebook's six bands on 25 points: <=5, 6-10, 11-15, 16-20, 21-24, 25", () => {
+    expect(runs(bandsFor(25))).toEqual([5, 10, 15, 20, 24, 25]);
+  });
+
+  it('scales proportionally for 20 points (4 suits) and 30 points (6 suits)', () => {
+    expect(runs(bandsFor(20))).toEqual([4, 8, 12, 16, 19, 20]);
+    expect(runs(bandsFor(30))).toEqual([6, 12, 18, 24, 29, 30]);
+  });
+
+  it('gives every band its own flavor line, perfect included', () => {
+    const lines = new Set([0, 6, 11, 16, 21, 25].map((s) => scoreFlavor(s, 25)));
+    expect(lines.size).toBe(6);
+    expect(scoreFlavor(20, 20)).toBe(scoreFlavor(25, 25));
+    expect(scoreFlavor(29, 30)).toBe(scoreFlavor(24, 25));
   });
 });
 

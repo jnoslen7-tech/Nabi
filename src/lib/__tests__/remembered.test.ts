@@ -1,0 +1,49 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, PRESETS } from '../../engine';
+import { loadLastName, loadLastSettings, saveLastName, saveLastSettings } from '../prefs';
+
+// Node has no localStorage: a Map-backed stand-in.
+const store = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+  },
+});
+
+beforeEach(() => store.clear());
+
+describe('remembered name', () => {
+  it('is empty until a name is used, then returns it trimmed', () => {
+    expect(loadLastName()).toBe('');
+    saveLastName('  Maria ');
+    expect(loadLastName()).toBe('Maria');
+  });
+});
+
+describe('remembered settings', () => {
+  it('defaults to the Standard preset', () => {
+    expect(loadLastSettings()).toEqual({ playerCount: 2, ...PRESETS.standard });
+  });
+
+  it("returns the host's last-used settings, but not a player count", () => {
+    saveLastSettings({ playerCount: 3, maxClues: 6, errorsAllowed: 0, suits: 6, allowDiscardAtMaxClues: true });
+    expect(loadLastSettings()).toEqual({ playerCount: 2, maxClues: 6, errorsAllowed: 0, suits: 6, allowDiscardAtMaxClues: true });
+  });
+
+  it('falls back to Standard when what is stored is out of range or unreadable', () => {
+    for (const bad of [
+      '{"maxClues":11,"errorsAllowed":3,"suits":5,"allowDiscardAtMaxClues":false}',
+      '{"maxClues":8,"errorsAllowed":5,"suits":5,"allowDiscardAtMaxClues":false}',
+      '{"maxClues":8,"errorsAllowed":3,"suits":3,"allowDiscardAtMaxClues":false}',
+      '{"maxClues":8.5,"errorsAllowed":3,"suits":5,"allowDiscardAtMaxClues":false}',
+      '{"maxClues":8,"errorsAllowed":3,"suits":5}',
+      'not json',
+    ]) {
+      store.set('hanabi-last-settings', bad);
+      expect(loadLastSettings()).toEqual(DEFAULT_SETTINGS);
+    }
+  });
+});

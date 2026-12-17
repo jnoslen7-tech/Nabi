@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 export function Home({
   initialRoomCode,
+  initialName,
   installedApp,
   iosBrowserTab,
   onCreate,
@@ -10,6 +11,8 @@ export function Home({
   error,
 }: {
   initialRoomCode: string | null;
+  /** The last name used on this device. */
+  initialName: string;
   /** Running from the Home Screen: shared links open in Safari, not here, so lead with the code. */
   installedApp: boolean;
   /** iPhone/iPad Safari tab: friends who installed the app should type the code there. */
@@ -19,7 +22,7 @@ export function Home({
   busy: boolean;
   error: string | null;
 }) {
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [code, setCode] = useState(initialRoomCode ?? '');
   const [mode, setMode] = useState<'create' | 'join'>(initialRoomCode || installedApp ? 'join' : 'create');
 

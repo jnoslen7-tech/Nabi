@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '../backend';
 import { CardBack, CardFace, negativeInfoText } from '../components/Card';
 import { FireworksLayer, useFireworks } from '../components/Fireworks';
+import { EndScreenComparison, StatsButton, useGroupStats, type LoadStats } from '../components/Stats';
 import {
   maxScore,
   scoreFlavor,
@@ -39,6 +40,7 @@ export function GameScreen({
   onRematch,
   onBackToLobby,
   alertsControl,
+  loadStats,
   error,
   clearError,
 }: {
@@ -52,6 +54,8 @@ export function GameScreen({
   onBackToLobby: () => void;
   /** The turn-alerts (Web Push) preference, rendered by App. */
   alertsControl: ReactNode;
+  /** Group stats from the server; undefined in demo mode. */
+  loadStats?: LoadStats;
   error: string | null;
   clearError: () => void;
 }) {
@@ -68,6 +72,8 @@ export function GameScreen({
   const gameOver = view.status !== 'playing';
   const partners = Object.keys(view.partnerHands).map(Number).sort();
   const colorsInPlay = suitsFor(view.settings.suits);
+  // Fetched once the game has ended (it is recorded in the same transaction).
+  const { stats: groupStats } = useGroupStats(loadStats, gameOver ? `${room.roomCode}:${view.turn}` : null);
   const clueColorOptions = CLUEABLE_COLORS.filter((c) => colorsInPlay.includes(c));
 
   // ----- selection / clue-building state -----
@@ -617,6 +623,7 @@ export function GameScreen({
               {view.score} <span className="muted">/ {maxScore(view.settings)}</span>
             </p>
             <p className="end-flavor">{scoreFlavor(view.score, maxScore(view.settings))}</p>
+            {groupStats && <EndScreenComparison stats={groupStats} score={view.score} settings={view.settings} />}
             <div className="stacks end-stacks">
               {colorsInPlay.map((color) => (
                 <div key={color} className={`stack color-${color} ${ (view.stacks[color] ?? 0) === 5 ? 'complete' : ''}`}>
@@ -636,9 +643,12 @@ export function GameScreen({
             ) : (
               <p className="muted center">Waiting for the host to start a rematch…</p>
             )}
-            <button type="button" className="ghost-btn small" onClick={() => setLogOpen(true)}>
-              View log
-            </button>
+            <div className="confirm-row">
+              <button type="button" className="ghost-btn small" onClick={() => setLogOpen(true)}>
+                View log
+              </button>
+              {loadStats && <StatsButton load={loadStats} small />}
+            </div>
           </div>
         </div>
       )}

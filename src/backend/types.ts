@@ -31,6 +31,50 @@ export interface PushRegistration {
   auth: string;
 }
 
+/** One finished game, as listed in stats. */
+export interface RecentScore {
+  score: number;
+  maxScore: number;
+  outcome: 'won' | 'lost' | 'finished';
+  finishedAt: string;
+}
+
+/** Stats figures for a group's games (all of them, or one settings combination). */
+export interface StatsFigures {
+  gamesPlayed: number;
+  /** Rounded to 2 places; null with no games. */
+  averageScore: number | null;
+  bestScore: number | null;
+  /** Games that reached the maximum score. */
+  perfectGames: number;
+  /** Games lost because the fuses ran out. */
+  bombOuts: number;
+  /** Most recent games in a row without a bomb-out. */
+  currentStreak: number;
+  /** Last 10 games, newest first. */
+  recentScores: RecentScore[];
+}
+
+export interface SettingsStats extends StatsFigures {
+  maxClues: number;
+  errorsAllowed: number;
+  suits: 4 | 5 | 6;
+  maxScore: number;
+}
+
+/**
+ * Shared history of the group seated in a room. A group is its set of player
+ * names (trimmed, case-insensitive, any seat order), so the same friends share
+ * stats across rooms.
+ */
+export interface GroupStats {
+  /** The names seated now, in seat order. */
+  players: string[];
+  overall: StatsFigures;
+  /** Most-played combination first. */
+  bySettings: SettingsStats[];
+}
+
 export interface JoinResult {
   roomCode: string;
   playerId: string;
@@ -63,6 +107,11 @@ export interface GameBackend {
   /** Attach this device's push subscription to a seat (player ids are per room). */
   registerPush(roomCode: string, playerId: string, registration: PushRegistration): Promise<void>;
   unregisterPush(roomCode: string, playerId: string, endpoint: string): Promise<void>;
+
+  /** False for the demo backend: stats live on the server. */
+  readonly supportsStats: boolean;
+  /** Stats for the group currently seated in the caller's room. */
+  getStats(roomCode: string, playerId: string): Promise<GroupStats>;
 
   /** Subscribe to this player's snapshots. Returns an unsubscribe function. */
   subscribe(roomCode: string, playerId: string, onSnapshot: (snap: RoomSnapshot) => void): () => void;

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { DrawSide } from '../engine';
+import { DEFAULT_SETTINGS, type DrawSide, type GameSettings } from '../engine';
 
 /** Per-player, device-local preferences. Changeable mid-game; never part of game state. */
 export interface PlayerPrefs {
@@ -71,5 +71,71 @@ export function recallSeat(roomCode: string): { playerId: string; name: string }
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Remembered choices (this device): the last name typed and the host's
+// last-used room settings, so returning players don't start from scratch.
+// ---------------------------------------------------------------------------
+
+const LAST_NAME_KEY = 'hanabi-last-name';
+const LAST_SETTINGS_KEY = 'hanabi-last-settings';
+
+export function loadLastName(): string {
+  try {
+    return localStorage.getItem(LAST_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveLastName(name: string): void {
+  try {
+    localStorage.setItem(LAST_NAME_KEY, name.trim());
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * The host's last-used settings, or the Standard preset when none are stored
+ * or what is stored is out of range (e.g. written by an older version).
+ * playerCount is not remembered: the start of the game sets it from the room.
+ */
+export function loadLastSettings(): GameSettings {
+  try {
+    const raw = localStorage.getItem(LAST_SETTINGS_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as Partial<GameSettings>;
+      const int = (v: unknown, lo: number, hi: number) =>
+        typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+      if (
+        int(s.maxClues, 2, 10) &&
+        int(s.errorsAllowed, 0, 4) &&
+        (s.suits === 4 || s.suits === 5 || s.suits === 6) &&
+        typeof s.allowDiscardAtMaxClues === 'boolean'
+      ) {
+        return {
+          ...DEFAULT_SETTINGS,
+          maxClues: s.maxClues!,
+          errorsAllowed: s.errorsAllowed!,
+          suits: s.suits,
+          allowDiscardAtMaxClues: s.allowDiscardAtMaxClues,
+        };
+      }
+    }
+  } catch {
+    /* corrupted or unavailable storage */
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveLastSettings(settings: GameSettings): void {
+  try {
+    const { maxClues, errorsAllowed, suits, allowDiscardAtMaxClues } = settings;
+    localStorage.setItem(LAST_SETTINGS_KEY, JSON.stringify({ maxClues, errorsAllowed, suits, allowDiscardAtMaxClues }));
+  } catch {
+    /* ignore */
   }
 }
