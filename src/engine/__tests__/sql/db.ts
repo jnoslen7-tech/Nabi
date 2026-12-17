@@ -9,6 +9,8 @@ import { PGlite } from '@electric-sql/pglite';
  *   - roles `anon` and `authenticated` (targets of GRANT/REVOKE)
  *   - the `supabase_realtime` publication is simply absent; 001 already
  *     tolerates that (it catches undefined_object).
+ *   - pg_net and Vault are absent; 003 guards its `create extension` and its
+ *     trigger skips silently without them (push.test.ts adds stand-ins).
  */
 const MIGRATIONS = import.meta.glob('../../../../supabase/migrations/*.sql', {
   query: '?raw',

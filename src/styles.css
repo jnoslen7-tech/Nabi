@@ -69,7 +69,8 @@ button:disabled {
 .screen {
   max-width: 880px;
   margin: 0 auto;
-  padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  /* Top inset: the installed app draws under a translucent iOS status bar. */
+  padding: calc(16px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -101,6 +102,9 @@ button:disabled {
 .text-input:focus { border-color: var(--accent); }
 .text-input::placeholder { color: #9b94c0; }
 .room-code-input { letter-spacing: 0.2em; text-transform: uppercase; text-align: center; }
+/* Installed app: friends' links open in Safari, so the code box leads the form. */
+.room-code-input.prominent { order: -2; font-size: 1.5rem; padding: 18px 14px; border-color: var(--accent); }
+.code-hint { order: -1; }
 
 .primary-btn {
   padding: 15px 22px;
@@ -714,3 +718,17 @@ button:disabled {
   .overlay { align-items: center; }
   .sheet { border-radius: 20px; margin: 0 14px; }
 }
+
+/* ——— Turn alerts (Web Push) ——— */
+.lobby-alerts:empty { display: none; }
+.turn-alerts { display: flex; flex-direction: column; gap: 8px; }
+.turn-alerts-note {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: rgba(255, 217, 154, 0.08);
+  border: 1px solid rgba(255, 217, 154, 0.22);
+}
+.turn-alerts-note.muted { background: none; border-color: transparent; padding: 0; }

@@ -20,3 +20,10 @@ export const supabase: SupabaseClient | null = supabaseConfig
       auth: { persistSession: false, autoRefreshToken: false },
     })
   : null;
+
+/**
+ * Public VAPID key for Web Push turn alerts (base64url). Not a secret, but it
+ * is deployment config, so it is read here with the rest of the env. Empty =
+ * turn alerts are not configured and the UI hides them.
+ */
+export const vapidPublicKey: string = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();

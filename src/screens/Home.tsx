@@ -2,12 +2,18 @@ import { useState } from 'react';
 
 export function Home({
   initialRoomCode,
+  installedApp,
+  iosBrowserTab,
   onCreate,
   onJoin,
   busy,
   error,
 }: {
   initialRoomCode: string | null;
+  /** Running from the Home Screen: shared links open in Safari, not here, so lead with the code. */
+  installedApp: boolean;
+  /** iPhone/iPad Safari tab: friends who installed the app should type the code there. */
+  iosBrowserTab: boolean;
   onCreate: (name: string) => void;
   onJoin: (roomCode: string, name: string) => void;
   busy: boolean;
@@ -15,7 +21,7 @@ export function Home({
 }) {
   const [name, setName] = useState('');
   const [code, setCode] = useState(initialRoomCode ?? '');
-  const [mode, setMode] = useState<'create' | 'join'>(initialRoomCode ? 'join' : 'create');
+  const [mode, setMode] = useState<'create' | 'join'>(initialRoomCode || installedApp ? 'join' : 'create');
 
   const canSubmit = name.trim().length > 0 && (mode === 'create' || code.trim().length >= 3);
 
@@ -63,13 +69,29 @@ export function Home({
         </div>
 
         {mode === 'join' && (
-          <input
-            className="text-input room-code-input"
-            placeholder="ROOM CODE (e.g. FOX-742)"
-            value={code}
-            maxLength={8}
-            onChange={(e) => setCode(e.target.value.toUpperCase())}
-          />
+          <>
+            <input
+              className={`text-input room-code-input${installedApp ? ' prominent' : ''}`}
+              placeholder={installedApp ? 'ROOM CODE' : 'ROOM CODE (e.g. FOX-742)'}
+              aria-label="Room code"
+              value={code}
+              maxLength={8}
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+            />
+            {installedApp && (
+              <p className="muted hint center code-hint">Got a link from a friend? Links open in Safari, so type its room code here.</p>
+            )}
+          </>
+        )}
+
+        {iosBrowserTab && (
+          <p className="muted hint center">
+            Have Hanabi on your Home Screen? Open it there and type{' '}
+            {initialRoomCode ? <strong>{initialRoomCode}</strong> : 'the room code'} to get turn alerts.
+          </p>
         )}
 
         {error && <p className="error-text">{error}</p>}

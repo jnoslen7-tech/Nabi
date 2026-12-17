@@ -7,7 +7,7 @@ import {
   type GameSettings,
   type GameState,
 } from '../engine';
-import type { GameBackend, JoinResult, RoomInfo, RoomPlayer, RoomSnapshot } from './types';
+import type { GameBackend, JoinResult, PushRegistration, RoomInfo, RoomPlayer, RoomSnapshot } from './types';
 
 interface MockRoom {
   info: RoomInfo;
@@ -30,6 +30,7 @@ function makeRoomCode(): string {
  */
 export class MockBackend implements GameBackend {
   readonly isMock = true;
+  readonly supportsPush = false;
   private rooms = new Map<string, MockRoom>();
   private nextId = 1;
 
@@ -140,6 +141,14 @@ export class MockBackend implements GameBackend {
     room.game = null;
     room.info.phase = 'lobby';
     this.broadcast(room);
+  }
+
+  async registerPush(_roomCode: string, _playerId: string, _registration: PushRegistration): Promise<void> {
+    /* demo mode: no server, no push */
+  }
+
+  async unregisterPush(_roomCode: string, _playerId: string, _endpoint: string): Promise<void> {
+    /* demo mode: no server, no push */
   }
 
   subscribe(roomCode: string, playerId: string, onSnapshot: (snap: RoomSnapshot) => void): () => void {
