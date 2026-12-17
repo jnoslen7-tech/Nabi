@@ -60,15 +60,31 @@ function redactLog(log: LogEntry[], _playerIndex: number): LogEntry[] {
   return structuredClone(log);
 }
 
-/** Standard Hanabi score-tier flavor text (25-point scale, scaled for 4/6 suits). */
+/**
+ * The rulebook's six score bands on the 25-point scale: <=5, 6-10, 11-15,
+ * 16-20, 21-24, 25. Scaled proportionally for 20 points (4 suits: <=4, 5-8,
+ * 9-12, 13-16, 17-19, 20) and 30 points (6 suits: <=6, 7-12, 13-18, 19-24,
+ * 25-29, 30). Returns 0 (lowest) to 5 (perfect).
+ */
+export function scoreBand(score: number, maxPossible: number): 0 | 1 | 2 | 3 | 4 | 5 {
+  if (score >= maxPossible) return 5;
+  // score <= max * k / 5, in integers (all three maxima are multiples of 5).
+  for (const k of [1, 2, 3, 4] as const) {
+    if (score * 5 <= maxPossible * k) return (k - 1) as 0 | 1 | 2 | 3;
+  }
+  return 4;
+}
+
+const SCORE_FLAVOR = [
+  'A few sparks fizzled in the dark. The night is young; deal again.',
+  'Some bright moments, and scattered applause from the riverbank.',
+  'A respectable show. The crowd lingers, hoping for one more burst.',
+  'A fine display. Faces glow all along the river.',
+  'Dazzling! The sky is still humming after the last shell.',
+  'Flawless. Every lantern lit, every stack complete, the crowd in silent awe.',
+] as const;
+
+/** Flavor line for the end screen, by rulebook band (see scoreBand). */
 export function scoreFlavor(score: number, maxPossible: number): string {
-  if (score >= maxPossible) return 'Legendary! The crowd will never forget this night.';
-  const pct = score / maxPossible;
-  if (pct >= 0.96) return 'Extraordinary! The crowd is amazed.';
-  if (pct >= 0.84) return 'Excellent! The crowd is delighted.';
-  if (pct >= 0.64) return 'Very good! The crowd is pleased.';
-  if (pct >= 0.44) return 'Honorable, but the crowd hoped for more.';
-  if (pct >= 0.24) return 'A modest show. Polite applause.';
-  if (pct >= 0.04) return 'A few scattered sparks. The crowd shuffles away.';
-  return 'The fireworks never left the ground...';
+  return SCORE_FLAVOR[scoreBand(score, maxPossible)];
 }

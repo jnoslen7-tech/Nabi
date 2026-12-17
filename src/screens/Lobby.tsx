@@ -24,6 +24,7 @@ export function Lobby({
   onStart,
   onAddLocalPlayer,
   alertsControl,
+  statsControl,
   error,
 }: {
   room: RoomInfo;
@@ -34,6 +35,8 @@ export function Lobby({
   onAddLocalPlayer: (name: string) => void;
   /** The turn-alerts (Web Push) preference, rendered by App. */
   alertsControl: ReactNode;
+  /** The group's "Stats" button, rendered by App (absent in demo mode). */
+  statsControl?: ReactNode;
   error: string | null;
 }) {
   const isHost = room.hostPlayerId === playerId;
@@ -96,6 +99,8 @@ export function Lobby({
           </button>
         )}
       </section>
+
+      {statsControl && <section className="lobby-stats">{statsControl}</section>}
 
       <section className="lobby-alerts">{alertsControl}</section>
 

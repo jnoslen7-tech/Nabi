@@ -7,7 +7,7 @@ import {
   type GameSettings,
   type GameState,
 } from '../engine';
-import type { GameBackend, JoinResult, PushRegistration, RoomInfo, RoomPlayer, RoomSnapshot } from './types';
+import type { GameBackend, GroupStats, JoinResult, PushRegistration, RoomInfo, RoomPlayer, RoomSnapshot } from './types';
 
 interface MockRoom {
   info: RoomInfo;
@@ -31,6 +31,7 @@ function makeRoomCode(): string {
 export class MockBackend implements GameBackend {
   readonly isMock = true;
   readonly supportsPush = false;
+  readonly supportsStats = false;
   private rooms = new Map<string, MockRoom>();
   private nextId = 1;
 
@@ -149,6 +150,10 @@ export class MockBackend implements GameBackend {
 
   async unregisterPush(_roomCode: string, _playerId: string, _endpoint: string): Promise<void> {
     /* demo mode: no server, no push */
+  }
+
+  async getStats(_roomCode: string, _playerId: string): Promise<GroupStats> {
+    throw new Error('Stats need the server — not available in demo mode');
   }
 
   subscribe(roomCode: string, playerId: string, onSnapshot: (snap: RoomSnapshot) => void): () => void {

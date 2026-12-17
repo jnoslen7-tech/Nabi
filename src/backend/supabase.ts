@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { GameAction, GameSettings } from '../engine';
-import type { GameBackend, JoinResult, PushRegistration, RoomSnapshot } from './types';
+import type { GameBackend, GroupStats, JoinResult, PushRegistration, RoomSnapshot } from './types';
 
 const POLL_INTERVAL_MS = 2500; // turn-based: polling is an acceptable Realtime fallback
 
@@ -46,6 +46,7 @@ function loadToken(roomCode: string, playerId: string): string | null {
 export class SupabaseBackend implements GameBackend {
   readonly isMock = false;
   readonly supportsPush = true;
+  readonly supportsStats = true;
   private subs = new Set<Subscription>();
 
   constructor(private client: SupabaseClient) {}
@@ -160,6 +161,14 @@ export class SupabaseBackend implements GameBackend {
       p_player_id: playerId,
       p_token: this.requireToken(roomCode, playerId),
       p_endpoint: endpoint,
+    });
+  }
+
+  async getStats(roomCode: string, playerId: string): Promise<GroupStats> {
+    return this.rpc<GroupStats>('get_stats', {
+      p_room_code: roomCode,
+      p_player_id: playerId,
+      p_token: this.requireToken(roomCode, playerId),
     });
   }
 

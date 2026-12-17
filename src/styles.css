@@ -732,3 +732,26 @@ button:disabled {
   border: 1px solid rgba(255, 217, 154, 0.22);
 }
 .turn-alerts-note.muted { background: none; border-color: transparent; padding: 0; }
+
+/* ——— group stats (plain for now; a design pass comes later) ——— */
+
+.lobby-stats { display: flex; justify-content: center; }
+/* Above every other overlay, the end screen included. */
+.overlay.stats-overlay { z-index: 90; }
+.stats-h3 { margin: 6px 0 0; font-size: 0.95rem; color: var(--paper-dim); }
+.stats-figures {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+}
+.stats-figures > div { padding: 8px; border-radius: 10px; background: #ffffff07; text-align: center; }
+.stats-figures dt { font-size: 0.75rem; color: #9b94c0; }
+.stats-figures dd { margin: 2px 0 0; font-size: 1.2rem; font-weight: 700; }
+.stats-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.stats-recent li { padding: 4px 8px; border-radius: 8px; background: #ffffff0d; font-weight: 600; }
+.stats-recent li.perfect { color: var(--glow); }
+.stats-recent li.lost { opacity: 0.75; }
+.stats-bucket { display: flex; flex-direction: column; gap: 6px; }
+.stats-bucket-label { margin: 0; font-size: 0.9rem; }
+.end-compare { width: 100%; display: flex; flex-direction: column; gap: 6px; }

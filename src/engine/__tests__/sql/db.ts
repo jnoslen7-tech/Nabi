@@ -46,6 +46,13 @@ export async function createDb(opts: DbOptions = {}): Promise<PGlite> {
   return db;
 }
 
+/** Run one migration file (by file name) on an existing database. */
+export async function runMigration(db: PGlite, name: string): Promise<void> {
+  const path = Object.keys(MIGRATIONS).find((p) => p.endsWith(`/${name}`));
+  if (!path) throw new Error(`No migration named ${name}`);
+  await db.exec(MIGRATIONS[path]);
+}
+
 /** Recursively sort object keys so jsonb (which reorders keys) compares equal to JS objects. */
 export function normalize<T>(value: T): T {
   if (Array.isArray(value)) return value.map(normalize) as T;

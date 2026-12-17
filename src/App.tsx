@@ -1,8 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBackend, type RoomSnapshot } from './backend';
+import { StatsButton } from './components/Stats';
 import { TurnAlerts } from './components/TurnAlerts';
-import { DEFAULT_SETTINGS, type GameAction, type GameSettings } from './engine';
-import { recallSeat, rememberSeat, usePrefs } from './lib/prefs';
+import type { GameAction, GameSettings } from './engine';
+import {
+  loadLastName,
+  loadLastSettings,
+  recallSeat,
+  rememberSeat,
+  saveLastName,
+  saveLastSettings,
+  usePrefs,
+} from './lib/prefs';
 import { isIOSBrowserTab, isStandalone, onOpenRoomRequest, syncTurnAlerts } from './lib/push';
 import { setSoundEnabled } from './lib/sound';
 import { GameScreen } from './screens/GameScreen';
@@ -78,8 +87,10 @@ export default function App() {
 
   const createRoom = (name: string) =>
     run(async () => {
-      const { roomCode, playerId } = await backend.createRoom(name, { ...DEFAULT_SETTINGS });
+      // The host's last-used settings on this device (Standard the first time).
+      const { roomCode, playerId } = await backend.createRoom(name, loadLastSettings());
       const s = { roomCode, playerId, name };
+      saveLastName(name);
       rememberSeat(roomCode, playerId, name);
       setSession(s);
       setLocalSeats([s]);
@@ -91,6 +102,7 @@ export default function App() {
       const remembered = recallSeat(roomCode);
       const { playerId } = await backend.joinRoom(roomCode, name, remembered?.playerId);
       const s = { roomCode, playerId, name };
+      saveLastName(name);
       rememberSeat(roomCode, playerId, name);
       setSession(s);
       setLocalSeats((prev) => (prev.some((x) => x.playerId === playerId) ? prev : [...prev, s]));
@@ -126,12 +138,21 @@ export default function App() {
       setLocalSeats((prev) => [...prev, { roomCode: session.roomCode, playerId, name }]);
     });
 
+  // Stable per seat, so the end screen fetches once per finished game.
+  const loadSessionStats = useCallback(() => {
+    if (!session) return Promise.reject(new Error('Not in a room'));
+    return backend.getStats(session.roomCode, session.playerId);
+  }, [backend, session]);
+
   const withSession = (fn: (s: Session) => Promise<void>) =>
     run(async () => {
       if (session) await fn(session);
     });
   const updateSettings = (settings: GameSettings) =>
-    withSession((s) => backend.updateSettings(s.roomCode, s.playerId, settings));
+    withSession(async (s) => {
+      await backend.updateSettings(s.roomCode, s.playerId, settings);
+      saveLastSettings(settings); // only the host gets here: the server rejects anyone else
+    });
   const startGame = () => withSession((s) => backend.startGame(s.roomCode, s.playerId));
   const submitAction = (action: GameAction) =>
     withSession((s) => backend.submitAction(s.roomCode, s.playerId, action));
@@ -170,6 +191,7 @@ export default function App() {
         <Home
           key={homeRoomCode ?? ''}
           initialRoomCode={homeRoomCode}
+          initialName={loadLastName()}
           installedApp={isStandalone()}
           iosBrowserTab={!backend.isMock && isIOSBrowserTab()}
           onCreate={createRoom}
@@ -193,6 +215,8 @@ export default function App() {
   }
 
   const alertsControl = <TurnAlerts backend={backend} seat={session} />;
+  // Stats live on the server: none in demo mode.
+  const loadStats = backend.supportsStats ? loadSessionStats : undefined;
 
   if (snapshot.room.phase === 'lobby' || !snapshot.view) {
     return (
@@ -206,6 +230,7 @@ export default function App() {
           onStart={startGame}
           onAddLocalPlayer={addLocalPlayer}
           alertsControl={alertsControl}
+          statsControl={loadStats && <StatsButton load={loadStats} />}
           error={error}
         />
       </>
@@ -226,6 +251,7 @@ export default function App() {
         onRematch={rematch}
         onBackToLobby={backToLobby}
         alertsControl={alertsControl}
+        loadStats={loadStats}
         error={error}
         clearError={() => setError(null)}
       />
