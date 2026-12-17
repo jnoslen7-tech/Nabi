@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { RoomInfo } from '../backend';
 import { PRESETS, type GameSettings, type Preset } from '../engine';
 
@@ -23,6 +23,7 @@ export function Lobby({
   onUpdateSettings,
   onStart,
   onAddLocalPlayer,
+  alertsControl,
   error,
 }: {
   room: RoomInfo;
@@ -31,6 +32,8 @@ export function Lobby({
   onUpdateSettings: (s: GameSettings) => void;
   onStart: () => void;
   onAddLocalPlayer: (name: string) => void;
+  /** The turn-alerts (Web Push) preference, rendered by App. */
+  alertsControl: ReactNode;
   error: string | null;
 }) {
   const isHost = room.hostPlayerId === playerId;
@@ -93,6 +96,8 @@ export function Lobby({
           </button>
         )}
       </section>
+
+      <section className="lobby-alerts">{alertsControl}</section>
 
       <section className="lobby-settings">
         <h2>Settings {!isHost && <span className="muted">(host chooses)</span>}</h2>

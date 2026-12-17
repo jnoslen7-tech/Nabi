@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getBackend, type RoomSnapshot } from './backend';
+import { TurnAlerts } from './components/TurnAlerts';
 import { DEFAULT_SETTINGS, type GameAction, type GameSettings } from './engine';
 import { recallSeat, rememberSeat, usePrefs } from './lib/prefs';
+import { isIOSBrowserTab, isStandalone, onOpenRoomRequest, syncTurnAlerts } from './lib/push';
 import { setSoundEnabled } from './lib/sound';
 import { GameScreen } from './screens/GameScreen';
 import { Home } from './screens/Home';
@@ -28,14 +30,22 @@ export default function App() {
     setSoundEnabled(prefs.sound);
   }, [prefs.sound]);
 
-  // Join links: ?room=FOX-742
-  const linkRoomCode = useMemo(() => new URLSearchParams(window.location.search).get('room'), []);
+  // Join links (and notification taps): ?room=FOX-742
+  const [homeRoomCode, setHomeRoomCode] = useState(() =>
+    new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? null,
+  );
 
   // Subscribe to the active seat's snapshots.
   useEffect(() => {
     if (!session) return;
     setSnapshot(null);
     return backend.subscribe(session.roomCode, session.playerId, setSnapshot);
+  }, [backend, session]);
+
+  // Player ids are per room: after every create / join / rejoin, attach this
+  // device's push subscription to the new seat (if turn alerts are on).
+  useEffect(() => {
+    if (session && !backend.isMock) void syncTurnAlerts(backend, session);
   }, [backend, session]);
 
   // Hotseat auto-follow: when the turn passes to another locally-controlled seat, switch to it.
@@ -77,6 +87,7 @@ export default function App() {
 
   const joinRoom = (roomCode: string, name: string) =>
     run(async () => {
+      if (session?.roomCode === roomCode.toUpperCase()) return;
       const remembered = recallSeat(roomCode);
       const { playerId } = await backend.joinRoom(roomCode, name, remembered?.playerId);
       const s = { roomCode, playerId, name };
@@ -84,6 +95,29 @@ export default function App() {
       setSession(s);
       setLocalSeats((prev) => (prev.some((x) => x.playerId === playerId) ? prev : [...prev, s]));
     });
+
+  // Open a room we already have a seat in (join link or notification tap):
+  // rejoin straight away. Otherwise land on Home with the code filled in.
+  const openRoomRef = useRef<(code: string) => void>(() => undefined);
+  const openedLinkRoom = useRef(false);
+  openRoomRef.current = (code: string) => {
+    if (session?.roomCode === code) return;
+    const remembered = backend.isMock ? null : recallSeat(code);
+    if (remembered) {
+      void joinRoom(code, remembered.name);
+    } else {
+      setSession(null);
+      setHomeRoomCode(code);
+    }
+  };
+  useEffect(() => {
+    if (homeRoomCode && !openedLinkRoom.current) {
+      openedLinkRoom.current = true; // StrictMode runs mount effects twice
+      openRoomRef.current(homeRoomCode);
+    }
+    return onOpenRoomRequest((code) => openRoomRef.current(code));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addLocalPlayer = (name: string) =>
     run(async () => {
@@ -133,7 +167,16 @@ export default function App() {
     return (
       <>
         {demoBanner}
-        <Home initialRoomCode={linkRoomCode} onCreate={createRoom} onJoin={joinRoom} busy={busy} error={error} />
+        <Home
+          key={homeRoomCode ?? ''}
+          initialRoomCode={homeRoomCode}
+          installedApp={isStandalone()}
+          iosBrowserTab={!backend.isMock && isIOSBrowserTab()}
+          onCreate={createRoom}
+          onJoin={joinRoom}
+          busy={busy}
+          error={error}
+        />
       </>
     );
   }
@@ -149,6 +192,8 @@ export default function App() {
     );
   }
 
+  const alertsControl = <TurnAlerts backend={backend} seat={session} />;
+
   if (snapshot.room.phase === 'lobby' || !snapshot.view) {
     return (
       <>
@@ -160,6 +205,7 @@ export default function App() {
           onUpdateSettings={updateSettings}
           onStart={startGame}
           onAddLocalPlayer={addLocalPlayer}
+          alertsControl={alertsControl}
           error={error}
         />
       </>
@@ -179,6 +225,7 @@ export default function App() {
         onReorder={reorder}
         onRematch={rematch}
         onBackToLobby={backToLobby}
+        alertsControl={alertsControl}
         error={error}
         clearError={() => setError(null)}
       />

@@ -1,6 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import type { GameAction, GameSettings } from '../engine';
-import type { GameBackend, JoinResult, RoomSnapshot } from './types';
+import type { GameBackend, JoinResult, PushRegistration, RoomSnapshot } from './types';
 
 const POLL_INTERVAL_MS = 2500; // turn-based: polling is an acceptable Realtime fallback
 
@@ -10,6 +10,7 @@ interface Subscription {
   onSnapshot: (snap: RoomSnapshot) => void;
   channel: RealtimeChannel;
   pollTimer: number;
+  onVisible: () => void;
   lastJson: string;
   presentIds: Set<string>;
 }
@@ -44,6 +45,7 @@ function loadToken(roomCode: string, playerId: string): string | null {
  */
 export class SupabaseBackend implements GameBackend {
   readonly isMock = false;
+  readonly supportsPush = true;
   private subs = new Set<Subscription>();
 
   constructor(private client: SupabaseClient) {}
@@ -141,6 +143,26 @@ export class SupabaseBackend implements GameBackend {
     this.refetchAll(roomCode);
   }
 
+  async registerPush(roomCode: string, playerId: string, registration: PushRegistration): Promise<void> {
+    await this.rpc('register_push', {
+      p_room_code: roomCode,
+      p_player_id: playerId,
+      p_token: this.requireToken(roomCode, playerId),
+      p_endpoint: registration.endpoint,
+      p_p256dh: registration.p256dh,
+      p_auth: registration.auth,
+    });
+  }
+
+  async unregisterPush(roomCode: string, playerId: string, endpoint: string): Promise<void> {
+    await this.rpc('unregister_push', {
+      p_room_code: roomCode,
+      p_player_id: playerId,
+      p_token: this.requireToken(roomCode, playerId),
+      p_endpoint: endpoint,
+    });
+  }
+
   subscribe(roomCode: string, playerId: string, onSnapshot: (snap: RoomSnapshot) => void): () => void {
     const channel = this.client.channel(`room:${roomCode.toUpperCase()}`, {
       config: { presence: { key: playerId } },
@@ -152,6 +174,9 @@ export class SupabaseBackend implements GameBackend {
       onSnapshot,
       channel,
       pollTimer: 0,
+      onVisible: () => {
+        if (document.visibilityState === 'visible') void this.refetch(sub, true);
+      },
       lastJson: '',
       presentIds: new Set([playerId]),
     };
@@ -160,7 +185,7 @@ export class SupabaseBackend implements GameBackend {
       .on(
         'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `code=eq.${roomCode.toUpperCase()}` },
-        () => void this.refetch(sub),
+        () => void this.refetch(sub, false),
       )
       .on('presence', { event: 'sync' }, () => {
         sub.presentIds = new Set([playerId, ...Object.keys(channel.presenceState())]);
@@ -171,13 +196,15 @@ export class SupabaseBackend implements GameBackend {
         if (status === 'SUBSCRIBED') void channel.track({ online: true });
       });
 
-    sub.pollTimer = window.setInterval(() => void this.refetch(sub), POLL_INTERVAL_MS);
+    sub.pollTimer = window.setInterval(() => void this.refetch(sub, false), POLL_INTERVAL_MS);
+    document.addEventListener('visibilitychange', sub.onVisible);
     this.subs.add(sub);
-    void this.refetch(sub); // initial snapshot
+    void this.refetch(sub, true); // initial snapshot
 
     return () => {
       this.subs.delete(sub);
       window.clearInterval(sub.pollTimer);
+      document.removeEventListener('visibilitychange', sub.onVisible);
       void this.client.removeChannel(channel);
     };
   }
@@ -185,11 +212,19 @@ export class SupabaseBackend implements GameBackend {
   /** After our own mutation, update every local subscription immediately. */
   private refetchAll(roomCode: string): void {
     for (const sub of this.subs) {
-      if (sub.roomCode.toUpperCase() === roomCode.toUpperCase()) void this.refetch(sub);
+      if (sub.roomCode.toUpperCase() === roomCode.toUpperCase()) void this.refetch(sub, true);
     }
   }
 
-  private async refetch(sub: Subscription): Promise<void> {
+  /**
+   * Fetch this seat's snapshot. Background refetches (poll / Realtime) are
+   * skipped while the page is hidden: get_snapshot doubles as the "seen"
+   * heartbeat (players.last_seen_at), and a hidden tab shouldn't count as
+   * watching the board, or its owner would never get a turn alert. Coming
+   * back to the page refetches at once.
+   */
+  private async refetch(sub: Subscription, force: boolean): Promise<void> {
+    if (!force && document.visibilityState === 'hidden') return;
     try {
       const snap = await this.rpc<RoomSnapshot & { version: number }>('get_snapshot', {
         p_room_code: sub.roomCode,

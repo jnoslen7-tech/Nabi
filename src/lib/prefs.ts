@@ -9,10 +9,8 @@ export interface PlayerPrefs {
   drawSide: DrawSide;
   /** Soft SFX. Default off — players are usually on FaceTime/Zoom. */
   sound: boolean;
-  /** Vibrate on your turn (phones). */
+  /** Vibrate on your turn (phones with a Vibration API; not iOS). */
   vibrate: boolean;
-  /** Browser notification when it becomes your turn. */
-  notifications: boolean;
 }
 
 export const DEFAULT_PREFS: PlayerPrefs = {
@@ -20,8 +18,8 @@ export const DEFAULT_PREFS: PlayerPrefs = {
   drawSide: 'right',
   sound: false,
   vibrate: true,
-  notifications: false,
 };
+// Turn alerts (Web Push) are a per-device setting, not per seat: see src/lib/push.ts.
 
 const keyFor = (playerId: string) => `hanabi-prefs-${playerId}`;
 

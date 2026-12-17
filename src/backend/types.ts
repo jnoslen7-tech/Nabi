@@ -24,6 +24,13 @@ export interface RoomSnapshot {
   view: PlayerView | null;
 }
 
+/** A browser push subscription's public parts (PushSubscription.toJSON()). */
+export interface PushRegistration {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 export interface JoinResult {
   roomCode: string;
   playerId: string;
@@ -51,6 +58,12 @@ export interface GameBackend {
   rematch(roomCode: string, playerId: string): Promise<void>;
   /** Back to the lobby so the host can change settings. */
   backToLobby(roomCode: string, playerId: string): Promise<void>;
+  /** False for the demo backend: turn alerts need the server. */
+  readonly supportsPush: boolean;
+  /** Attach this device's push subscription to a seat (player ids are per room). */
+  registerPush(roomCode: string, playerId: string, registration: PushRegistration): Promise<void>;
+  unregisterPush(roomCode: string, playerId: string, endpoint: string): Promise<void>;
+
   /** Subscribe to this player's snapshots. Returns an unsubscribe function. */
   subscribe(roomCode: string, playerId: string, onSnapshot: (snap: RoomSnapshot) => void): () => void;
 }

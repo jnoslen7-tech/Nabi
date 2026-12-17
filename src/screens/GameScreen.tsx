@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '../backend';
 import { CardBack, CardFace, negativeInfoText } from '../components/Card';
 import { FireworksLayer, useFireworks } from '../components/Fireworks';
@@ -16,6 +16,8 @@ import {
 import { clueText, formatLogEntry } from '../lib/format';
 import type { PlayerPrefs } from '../lib/prefs';
 import { sfxClue, sfxDraw, sfxFirework, sfxPlay, sfxSizzle, sfxTurn } from '../lib/sound';
+
+const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
 const CLUEABLE_COLORS: Exclude<Color, 'rainbow'>[] = ['red', 'yellow', 'green', 'blue', 'white'];
 
@@ -36,6 +38,7 @@ export function GameScreen({
   onReorder,
   onRematch,
   onBackToLobby,
+  alertsControl,
   error,
   clearError,
 }: {
@@ -47,6 +50,8 @@ export function GameScreen({
   onReorder: (order: number[]) => void;
   onRematch: () => void;
   onBackToLobby: () => void;
+  /** The turn-alerts (Web Push) preference, rendered by App. */
+  alertsControl: ReactNode;
   error: string | null;
   clearError: () => void;
 }) {
@@ -119,17 +124,15 @@ export function GameScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.log.length]);
 
-  // Turn notification: vibration / sound / browser notification.
+  // In-page turn cue: vibration / sound. Alerts while you're away are Web Push
+  // notifications sent by the server (see src/lib/push.ts), never from here.
   useEffect(() => {
     if (myTurn && !wasMyTurn.current) {
-      if (prefs.vibrate && 'vibrate' in navigator) navigator.vibrate?.(80);
+      if (prefs.vibrate && canVibrate) navigator.vibrate(80);
       sfxTurn();
-      if (prefs.notifications && document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-        new Notification('Hanabi — your turn!', { body: `Room ${room.roomCode}` });
-      }
     }
     wasMyTurn.current = myTurn;
-  }, [myTurn, prefs.vibrate, prefs.notifications, room.roomCode]);
+  }, [myTurn, prefs.vibrate]);
 
   // Reset transient selections when the turn moves on.
   useEffect(() => {
@@ -591,25 +594,13 @@ export function GameScreen({
               <input type="checkbox" checked={prefs.sound} onChange={(e) => updatePrefs({ sound: e.target.checked })} />
               <span>Soft sound effects</span>
             </label>
-            <label className="setting-row checkbox">
-              <input type="checkbox" checked={prefs.vibrate} onChange={(e) => updatePrefs({ vibrate: e.target.checked })} />
-              <span>Vibrate on my turn</span>
-            </label>
-            <label className="setting-row checkbox">
-              <input
-                type="checkbox"
-                checked={prefs.notifications}
-                onChange={async (e) => {
-                  const on = e.target.checked;
-                  if (on && 'Notification' in window && Notification.permission !== 'granted') {
-                    const perm = await Notification.requestPermission();
-                    if (perm !== 'granted') return;
-                  }
-                  updatePrefs({ notifications: on });
-                }}
-              />
-              <span>Browser notification on my turn</span>
-            </label>
+            {canVibrate && (
+              <label className="setting-row checkbox">
+                <input type="checkbox" checked={prefs.vibrate} onChange={(e) => updatePrefs({ vibrate: e.target.checked })} />
+                <span>Vibrate on my turn</span>
+              </label>
+            )}
+            {alertsControl}
             <button type="button" className="ghost-btn" onClick={() => setPrefsOpen(false)}>Done</button>
           </div>
         </div>
