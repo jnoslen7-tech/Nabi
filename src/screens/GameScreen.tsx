@@ -613,7 +613,8 @@ export function GameScreen({
       )}
 
       {/* ---- end screen ---- */}
-      {gameOver && !reveal && (
+      {/* Hidden while the log is open: same z-index, and the end screen would cover it. */}
+      {gameOver && !reveal && !logOpen && (
         <div className="overlay end">
           <div className="sheet end-sheet">
             <h2 className="end-title">
