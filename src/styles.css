@@ -69,7 +69,8 @@ button:disabled {
 .screen {
   max-width: 880px;
   margin: 0 auto;
-  padding: 16px 14px calc(20px + env(safe-area-inset-bottom));
+  /* Top inset: the installed app draws under a translucent iOS status bar. */
+  padding: calc(16px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   gap: 14px;
