@@ -128,6 +128,7 @@ export class MockBackend implements GameBackend {
   async rematch(roomCode: string, playerId: string): Promise<void> {
     const room = this.getRoom(roomCode);
     this.requireHost(room, playerId);
+    if (room.info.phase !== 'ended') throw new Error('Rematch is only available after a game ends');
     room.game = createGame(room.info.settings);
     room.info.phase = 'playing';
     this.broadcast(room);

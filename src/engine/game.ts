@@ -2,6 +2,7 @@ import { createDeck, makeRng, shuffle } from './deck';
 import {
   COPIES,
   HAND_SIZE,
+  type CardNumber,
   suitsFor,
   type Card,
   type CardKnowledge,
@@ -39,7 +40,11 @@ export function validateSettings(s: GameSettings): void {
 export function createGame(settings: GameSettings, seed: number = Date.now() >>> 0): GameState {
   validateSettings(settings);
   const rng = makeRng(seed);
-  const deck = shuffle(createDeck(settings.suits), rng);
+  // Ids are assigned AFTER the shuffle (id = position in the shuffled deck), so
+  // an id carries no information about the card's color or number. Players
+  // receive their own cards as { id, knowledge }; ids assigned in
+  // construction order would let them decode their hand.
+  const deck = shuffle(createDeck(settings.suits), rng).map((card, i) => ({ ...card, id: i }));
 
   const hands: Card[][] = [];
   for (let p = 0; p < settings.playerCount; p++) {
@@ -68,6 +73,30 @@ export function createGame(settings: GameSettings, seed: number = Date.now() >>>
     log: [],
     lastClue: null,
   };
+}
+
+/** Colors that may be named in a clue: the suits in play, minus rainbow (never named directly). */
+export function clueColors(suits: 4 | 5 | 6): Color[] {
+  return suitsFor(suits).filter((c) => c !== 'rainbow');
+}
+
+/**
+ * Validate a clue payload from a client and return it in canonical form
+ * (no extra fields). Rejects colors not in play, `rainbow`, and numbers
+ * outside 1–5: naming "rainbow" (or a made-up color, which only rainbow
+ * cards would match) would single out rainbow cards, which the rules forbid.
+ */
+function parseClue(raw: unknown, suits: 4 | 5 | 6): Clue {
+  const clue = raw as Partial<Record<'kind' | 'color' | 'number', unknown>> | null;
+  if (clue && typeof clue === 'object') {
+    if (clue.kind === 'color' && clueColors(suits).includes(clue.color as Color)) {
+      return { kind: 'color', color: clue.color as Exclude<Color, 'rainbow'> };
+    }
+    if (clue.kind === 'number' && [1, 2, 3, 4, 5].includes(clue.number as number)) {
+      return { kind: 'number', number: clue.number as CardNumber };
+    }
+  }
+  throw new GameError('bad_clue', 'Invalid clue');
 }
 
 /** Does this card match the given clue? Rainbow matches every COLOR clue; numbers match normally. */
@@ -158,6 +187,7 @@ function endTurn(state: GameState): void {
  * which is also how duplicate/out-of-turn submissions are rejected server-side.
  */
 export function applyAction(prev: GameState, player: number, action: GameAction): GameState {
+  if (!action || typeof action !== 'object') throw new GameError('bad_action', 'Unknown action');
   if (prev.status !== 'playing') throw new GameError('game_over', 'The game is over');
   if (player !== prev.currentPlayer) throw new GameError('not_your_turn', 'It is not your turn');
 
@@ -166,27 +196,32 @@ export function applyAction(prev: GameState, player: number, action: GameAction)
   switch (action.type) {
     case 'clue': {
       if (state.clues <= 0) throw new GameError('no_clues', 'No clue tokens left');
-      if (action.targetPlayer === player) throw new GameError('self_clue', 'You cannot clue yourself');
-      const targetHand = state.hands[action.targetPlayer];
-      if (!targetHand) throw new GameError('bad_target', 'No such player');
+      const target = action.targetPlayer;
+      // Strict integer check: a string like "1" would index hands[] yet slip past the self-clue test.
+      if (!Number.isInteger(target) || target < 0 || target >= state.settings.playerCount) {
+        throw new GameError('bad_target', 'No such player');
+      }
+      if (target === player) throw new GameError('self_clue', 'You cannot clue yourself');
+      const clue = parseClue(action.clue, state.settings.suits);
+      const targetHand = state.hands[target];
 
-      const matched = targetHand.filter((c) => clueMatches(c, action.clue));
+      const matched = targetHand.filter((c) => clueMatches(c, clue));
       if (matched.length === 0) throw new GameError('empty_clue', 'Clues must match at least one card');
 
       state.clues -= 1;
       for (const card of targetHand) {
         const k = state.knowledge[card.id];
-        if (clueMatches(card, action.clue)) {
-          if (action.clue.kind === 'color') {
-            if (!k.cluedColors.includes(action.clue.color)) k.cluedColors.push(action.clue.color);
+        if (clueMatches(card, clue)) {
+          if (clue.kind === 'color') {
+            if (!k.cluedColors.includes(clue.color)) k.cluedColors.push(clue.color);
           } else {
-            k.cluedNumber = action.clue.number;
+            k.cluedNumber = clue.number;
           }
         } else {
-          if (action.clue.kind === 'color') {
-            if (!k.notColors.includes(action.clue.color)) k.notColors.push(action.clue.color);
+          if (clue.kind === 'color') {
+            if (!k.notColors.includes(clue.color)) k.notColors.push(clue.color);
           } else {
-            if (!k.notNumbers.includes(action.clue.number)) k.notNumbers.push(action.clue.number);
+            if (!k.notNumbers.includes(clue.number)) k.notNumbers.push(clue.number);
           }
         }
       }
@@ -195,9 +230,9 @@ export function applyAction(prev: GameState, player: number, action: GameAction)
         type: 'clue',
         turn: state.turn,
         actor: player,
-        target: action.targetPlayer,
-        clue: action.clue,
-        positions: targetHand.map((c, i) => (clueMatches(c, action.clue) ? i : -1)).filter((i) => i >= 0),
+        target,
+        clue,
+        positions: targetHand.map((c, i) => (clueMatches(c, clue) ? i : -1)).filter((i) => i >= 0),
         cardIds: matched.map((c) => c.id),
       };
       state.log.push(entry);
@@ -264,7 +299,7 @@ export function reorderHand(prev: GameState, player: number, order: number[]): G
   const hand = prev.hands[player];
   if (!hand) throw new GameError('bad_player', 'No such player');
   const ids = new Set(hand.map((c) => c.id));
-  if (order.length !== hand.length || !order.every((id) => ids.has(id)) || new Set(order).size !== order.length) {
+  if (!Array.isArray(order) || order.length !== hand.length || !order.every((id) => ids.has(id)) || new Set(order).size !== order.length) {
     throw new GameError('bad_order', 'Order must be a permutation of your hand');
   }
   const state = structuredClone(prev);
