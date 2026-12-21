@@ -25,8 +25,20 @@ export class GameError extends Error {
   }
 }
 
-function emptyKnowledge(): CardKnowledge {
+export function emptyKnowledge(): CardKnowledge {
   return { cluedColors: [], cluedNumber: null, notColors: [], notNumbers: [] };
+}
+
+/** Record on one card's knowledge that a clue did or did not touch it. */
+export function learnClue(k: CardKnowledge, clue: Clue, touched: boolean): void {
+  if (clue.kind === 'color') {
+    const colors = touched ? k.cluedColors : k.notColors;
+    if (!colors.includes(clue.color)) colors.push(clue.color);
+  } else if (touched) {
+    k.cluedNumber = clue.number;
+  } else if (!k.notNumbers.includes(clue.number)) {
+    k.notNumbers.push(clue.number);
+  }
 }
 
 export function validateSettings(s: GameSettings): void {
@@ -209,22 +221,7 @@ export function applyAction(prev: GameState, player: number, action: GameAction)
       if (matched.length === 0) throw new GameError('empty_clue', 'Clues must match at least one card');
 
       state.clues -= 1;
-      for (const card of targetHand) {
-        const k = state.knowledge[card.id];
-        if (clueMatches(card, clue)) {
-          if (clue.kind === 'color') {
-            if (!k.cluedColors.includes(clue.color)) k.cluedColors.push(clue.color);
-          } else {
-            k.cluedNumber = clue.number;
-          }
-        } else {
-          if (clue.kind === 'color') {
-            if (!k.notColors.includes(clue.color)) k.notColors.push(clue.color);
-          } else {
-            if (!k.notNumbers.includes(clue.number)) k.notNumbers.push(clue.number);
-          }
-        }
-      }
+      for (const card of targetHand) learnClue(state.knowledge[card.id], clue, clueMatches(card, clue));
 
       const entry: Extract<LogEntry, { type: 'clue' }> = {
         type: 'clue',

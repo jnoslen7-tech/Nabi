@@ -5,6 +5,7 @@ import {
   createGame,
   deadStacks,
   DEFAULT_SETTINGS,
+  getPlayerView,
   getScore,
   PRESETS,
   type Card,
@@ -13,6 +14,7 @@ import {
   type GameState,
 } from '../engine';
 import { makeRng } from '../engine/deck';
+import { shownKnowledge } from '../lib/clueMemory';
 import type { Scene, SceneName } from './scene';
 
 /**
@@ -88,20 +90,20 @@ function playUntil(settings: GameSettings, done: (g: GameState) => boolean, styl
   throw new Error('No seed reaches this scene');
 }
 
-const isClued = (g: GameState, player: number) => {
-  const known = g.hands[player].map((c) => g.knowledge[c.id]);
-  return known.some((k) => k.cluedColors.length > 0) && known.some((k) => k.cluedNumber !== null);
-};
+/** The viewer's cards with a color clue still showing at the default clue memory. */
+const showsColorClue = (g: GameState) =>
+  [...shownKnowledge(getPlayerView(g, 0), 'untilMove')].filter(([, k]) => k.cluedColors.length > 0).map(([id]) => id);
 
-/** A readable middle of the game: some progress in most suits, clues in hand, a few discards. */
+/** A readable middle of the game: some progress in most suits, a fresh clue on your turn, a few discards. */
 const midway = (seat: number, minDiscards: number) => (g: GameState) => {
   const heights = Object.values(g.stacks).map((h) => h ?? 0);
   return (
     g.status === 'playing' &&
     g.currentPlayer === seat &&
-    isClued(g, 0) &&
+    (seat !== 0 || showsColorClue(g).length > 0) &&
     g.clues >= 3 &&
     g.discard.length >= minDiscards &&
+    g.deck.length >= 10 &&
     heights.filter((h) => h > 0).length >= heights.length - 1 &&
     Math.max(...heights) >= 3
   );
@@ -182,8 +184,8 @@ export function buildScene(name: SceneName): Scene {
     }
     case 'confirm': {
       const g = midgame();
-      const clued = g.hands[0].findIndex((c) => g.knowledge[c.id].cluedColors.length > 0);
-      return playing(g, { selectedPosition: clued });
+      const [clued] = showsColorClue(g);
+      return playing(g, { selectedPosition: g.hands[0].findIndex((c) => c.id === clued) });
     }
     case 'expert':
       return playing(midgame(), {}, { expert: true });
@@ -191,7 +193,7 @@ export function buildScene(name: SceneName): Scene {
       return playing(
         playUntil(
           twoPlayers,
-          (g) => g.status === 'playing' && g.currentPlayer === 0 && g.clues > 0 && deadStacks(g).length === 1 && isClued(g, 0),
+          (g) => g.status === 'playing' && g.currentPlayer === 0 && g.clues > 0 && deadStacks(g).length === 1 && showsColorClue(g).length > 0,
           'wasteful',
         ),
       );

@@ -47,15 +47,15 @@ Build a web app for the cooperative card game **Hanabi**, played by 2–3 humans
 
 ## Per-player preferences (each player sets their own, changeable mid-game)
 
-- **Clue indicators on/off:** when off, your own cards show NO badges, rings, or negative info — you must remember clues yourself, like the physical game. The clue animation still plays in the moment it’s given (matching cards flash on every screen), but leaves no trace on your hand afterward. The action log also censors clues you received (e.g., “Maria gave you a clue” with no color/number/positions), so you can’t scroll back to recover them — clues given to partners stay fully visible. Indicators-off is the “expert” mode; default is on.
-- **Reorder your own hand:** drag (touch and mouse) your face-down cards into any order at any time, even off-turn, as a memory aid — e.g., sliding clued cards to one side. Reordering is free (not a turn action), and the server keeps tracking true card identities regardless of position. Partners see your hand in your chosen order so clues highlight the correct positions.
+- **Clue memory (Always / Until I move / Never):** how long clues you received stay on your own cards (badges, rings, negative info). Default is **Until I move**: a clue stays until you play, discard or give a clue, then it’s gone and you must remember it, like the physical game. Reordering your hand is not a move and hides nothing. *Always* keeps clues until the card leaves your hand. *Never* is the “expert” mode: the clue animation still plays in the moment it’s given (matching cards flash on every screen), but leaves no trace. Once a clue is hidden from your cards, the action log censors it too (e.g., “Maria gave you a clue” with no color/number/positions), so you can’t scroll back to recover it — clues given to partners stay fully visible.
+- **Reorder your own hand:** drag (touch and mouse) your face-down cards into any order at any time, even off-turn, as a memory aid — e.g., sliding clued cards to one side. The card follows your finger, the others slide aside to show the gap it will land in, and it settles there with a brief ring when released. Reordering is free (not a turn action), and the server keeps tracking true card identities regardless of position. Partners see your hand in your chosen order so clues highlight the correct positions.
 - **Draw side:** choose whether newly drawn cards enter your hand on the left or the right, so your “oldest card” convention stays consistent.
 
 ## UI requirements
 
 - Fully responsive: comfortable one-handed on a phone in portrait, and uses the space well on iPad/laptop.
 - Layout: partners’ hands face-up at top with their names, foundation stacks center, discard pile + deck count to the side, your face-down hand at the bottom.
-- Your own cards display received clue info (number badge, color ring, negative info on tap) — but only if your clue-indicators preference is on.
+- Your own cards display received clue info (number badge, color ring, negative info on tap) — for as long as your clue-memory preference shows it.
 - Clue tokens and error tokens as clear icon counters visible at all times.
 - Scrollable action log in plain English (“Maria clued your blues”, “You played a green 2 ✓”).
 - End screen with score, the standard Hanabi score-tier flavor text, and Rematch (same settings, same room) / Change settings options.
@@ -69,7 +69,7 @@ Build a web app for the cooperative card game **Hanabi**, played by 2–3 humans
 - **Type:** a classical serif for the wordmark, headings and card numerals, a matching mincho for Japanese (subset to the characters used), and a clean sans for small labels. Self-hosted and preloaded, so cards never render in a fallback font.
 - **Frames:** hairline double frames with small notched corners, heavy enough to read on a phone.
 - **Suits always carry three cues,** never color alone: an ink tint, a symbol and a kanji label. Red 赤 sun disc, yellow 黄 ginkgo leaf, green 緑 pine sprig, blue 青 wave, white 白 snowflake, multicolor 虹 rainbow arc (never 紫, which means purple). They must hold up in grayscale and under color-blindness simulation.
-- **Card backs** carry an identity glyph (lantern, fan, koi, crane, kite, umbrella, wind chime, torii, kettle, daruma) so you can follow a face-down card as you reorder your hand. A glyph says nothing about the card's color or number, and never looks like a suit symbol. With clue indicators off, the back shows the glyph and nothing else.
+- **Card backs** carry an identity glyph (lantern, fan, koi, crane, kite, umbrella, wind chime, torii, kettle, daruma) so you can follow a face-down card as you reorder your hand. A glyph says nothing about the card's color or number, and never looks like a suit symbol. Once a clue is hidden, the back shows the glyph and nothing else.
 - **Contrast:** text meets WCAG AA.
 - **Checking it:** `npm run shots` captures every demo scene (`?scene=midgame`, demo mode only) at phone, tablet and desktop size into `design/screenshots/`. Compare against the references after each visual change and commit the result.
 - **Vibe references:** the calm minimalism of *Mini Metro / Monument Valley*, the cozy tactile polish of digital *Wingspan*, the friction-free room-code flow of *Jackbox* or online *Codenames* (open link, type name, you’re in — no accounts required to play).
@@ -90,7 +90,7 @@ Build a web app for the cooperative card game **Hanabi**, played by 2–3 humans
 - **Synced drama:** plays resolve simultaneously on both screens with a beat of suspense — the card flips, then a fireworks burst on success or a fuse-sizzle animation on a misplay, seen at the same moment.
 - **Shared stats:** persistent head-to-head history per friend pair — games played, best score, win streak, scores by difficulty. Store in Supabase.
 - **One-tap rematch:** same room, same settings, fresh deal.
-- **Replay last clue:** a small replay button re-runs the most recent clue’s highlight animation (which cards flashed, and the color/number given) as many times as you like — but it’s only available until you take your turn, then it’s gone. This works even with clue indicators off; it’s the digital equivalent of “wait, say that again.”
+- **Replay last clue:** a small replay button re-runs the most recent clue’s highlight animation (which cards flashed, and the color/number given) as many times as you like — but it’s only available until you take your turn, then it’s gone. This works even with clue memory set to Never; it’s the digital equivalent of “wait, say that again.”
 
 ## Edge cases
 

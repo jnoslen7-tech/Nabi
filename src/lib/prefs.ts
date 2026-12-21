@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS, type DrawSide, type GameSettings } from '../engine';
+import type { ClueMemory } from './clueMemory';
 
 /** Per-player, device-local preferences. Changeable mid-game; never part of game state. */
 export interface PlayerPrefs {
-  /** Show clue badges/rings on your own cards. Off = expert memory mode. */
-  clueIndicators: boolean;
+  /** How long clues you received stay on your own cards and readable in the log. */
+  clueMemory: ClueMemory;
   /** Which side newly drawn cards enter your hand. */
   drawSide: DrawSide;
   /** Soft SFX. Default off — players are usually on FaceTime/Zoom. */
@@ -14,7 +15,7 @@ export interface PlayerPrefs {
 }
 
 export const DEFAULT_PREFS: PlayerPrefs = {
-  clueIndicators: true,
+  clueMemory: 'untilMove',
   drawSide: 'right',
   sound: false,
   vibrate: true,
@@ -26,7 +27,12 @@ const keyFor = (playerId: string) => `hanabi-prefs-${playerId}`;
 export function loadPrefs(playerId: string): PlayerPrefs {
   try {
     const raw = localStorage.getItem(keyFor(playerId));
-    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    if (raw) {
+      // Before clueMemory there was an on/off clueIndicators. Off is 'never'; on was
+      // only ever the default, so it takes the current default.
+      const { clueIndicators, ...saved } = JSON.parse(raw);
+      return { ...DEFAULT_PREFS, ...(clueIndicators === false ? { clueMemory: 'never' } : {}), ...saved };
+    }
   } catch {
     /* corrupted or unavailable storage — fall through to defaults */
   }

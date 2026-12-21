@@ -39,7 +39,7 @@ export interface Scene {
   info: RoomInfo;
   game: GameState | null;
   ui: SceneUi;
-  /** Viewer preference: clue indicators off (expert mode). */
+  /** Viewer preference: clue memory set to never (expert mode). */
   expert?: boolean;
   /** Example group history. The demo backend keeps none of its own. */
   stats?: GroupStats;

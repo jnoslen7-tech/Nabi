@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, PRESETS } from '../../engine';
-import { loadLastName, loadLastSettings, saveLastName, saveLastSettings } from '../prefs';
+import { DEFAULT_PREFS, loadLastName, loadLastSettings, loadPrefs, saveLastName, saveLastSettings, savePrefs } from '../prefs';
 
 // Node has no localStorage: a Map-backed stand-in.
 const store = new Map<string, string>();
@@ -20,6 +20,21 @@ describe('remembered name', () => {
     expect(loadLastName()).toBe('');
     saveLastName('  Maria ');
     expect(loadLastName()).toBe('Maria');
+  });
+});
+
+describe('player preferences', () => {
+  it('shows clues until you move unless told otherwise', () => {
+    expect(loadPrefs('p1').clueMemory).toBe('untilMove');
+    savePrefs('p1', { ...DEFAULT_PREFS, clueMemory: 'always' });
+    expect(loadPrefs('p1')).toEqual({ ...DEFAULT_PREFS, clueMemory: 'always' });
+  });
+
+  it('reads the old on/off clue indicators: off is never, on takes the default', () => {
+    store.set('hanabi-prefs-p1', '{"clueIndicators":false,"drawSide":"left"}');
+    expect(loadPrefs('p1')).toEqual({ ...DEFAULT_PREFS, clueMemory: 'never', drawSide: 'left' });
+    store.set('hanabi-prefs-p1', '{"clueIndicators":true,"sound":true}');
+    expect(loadPrefs('p1')).toEqual({ ...DEFAULT_PREFS, sound: true });
   });
 });
 

@@ -7,20 +7,20 @@ export function clueText(clue: Clue): string {
 
 /**
  * Plain-English log line for `viewer`.
- * When the viewer has clue indicators OFF, clues they RECEIVED are censored
- * ("Maria gave you a clue") so the log can't be used to recover forgotten
- * clues. Clues given to partners stay fully visible.
+ * `hideReceivedClue` censors a clue the viewer RECEIVED ("Maria gave you a
+ * clue") once their clue-memory preference has hidden it from their cards, so
+ * the log can't be used to recover it. Clues given to partners stay visible.
  */
 export function formatLogEntry(
   entry: LogEntry,
   names: string[],
   viewer: number,
-  censorReceivedClues: boolean,
+  hideReceivedClue: boolean,
 ): string {
   const name = (p: number) => (p === viewer ? 'You' : (names[p] ?? `Player ${p + 1}`));
   switch (entry.type) {
     case 'clue': {
-      if (entry.target === viewer && censorReceivedClues) {
+      if (entry.target === viewer && hideReceivedClue) {
         return `${name(entry.actor)} gave you a clue`;
       }
       const who = entry.target === viewer ? 'your' : `${name(entry.target)}’s`;

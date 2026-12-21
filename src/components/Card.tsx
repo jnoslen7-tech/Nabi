@@ -63,24 +63,22 @@ export function MiniCard({ card }: { card: Card }) {
 const knownSuit = (knowledge: CardKnowledge): Color | undefined =>
   knowledge.cluedColors.length >= 2 ? 'rainbow' : knowledge.cluedColors[0];
 
-/** Your own card: face-down, optionally decorated with accumulated clue info. */
+/** Your own card: face-down, decorated with whatever clue info is still shown. */
 export function CardBack({
   knowledge,
   glyph,
-  showIndicators,
   flashing,
   selected,
   onClick,
 }: {
   knowledge: CardKnowledge;
   glyph?: Glyph;
-  showIndicators: boolean;
   flashing?: boolean;
   selected?: boolean;
   onClick?: () => void;
 }) {
-  const suit = showIndicators ? knownSuit(knowledge) : undefined;
-  const number = showIndicators ? knowledge.cluedNumber : null;
+  const suit = knownSuit(knowledge);
+  const number = knowledge.cluedNumber;
   const clues = [suit && SUIT[suit].name, number].filter(Boolean).join(' ');
   return (
     <button
@@ -106,7 +104,7 @@ export function CardBack({
 }
 
 /** What you know about a selected card: what it is, and what it is not. */
-export function KnownInfo({ knowledge }: { knowledge: CardKnowledge }) {
+export function KnownInfo({ knowledge, noneText }: { knowledge: CardKnowledge; noneText: string }) {
   const { cluedColors, cluedNumber, notColors, notNumbers } = knowledge;
   const clued = cluedColors.length > 0 || cluedNumber !== null;
   const ruledOut = notColors.length > 0 || notNumbers.length > 0;
@@ -124,7 +122,7 @@ export function KnownInfo({ knowledge }: { knowledge: CardKnowledge }) {
           {cluedNumber !== null && <span className="known number">{cluedNumber}</span>}
         </p>
       ) : (
-        <p className="muted">No clues on this card</p>
+        <p className="muted">{noneText}</p>
       )}
       {ruledOut && (
         <p>

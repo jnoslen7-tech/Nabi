@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '../backend';
 import type { SceneUi } from '../demo/scene';
-import { CardBack, CardFace, KnownInfo } from '../components/Card';
+import { CardFace, KnownInfo } from '../components/Card';
 import { FireworksLayer, useFireworks } from '../components/Fireworks';
 import { Bracket, CardBackArt, Firework, SuitLabel, SuitSymbol, Wordmark } from '../components/Ink';
+import { OwnHand } from '../components/OwnHand';
 import { Sheet } from '../components/Sheet';
 import { EndScreenComparison, StatsButton, useGroupStats, type LoadStats } from '../components/Stats';
 import { Counters, DiscardGroups, Stacks } from '../components/Table';
@@ -19,6 +20,7 @@ import {
   type GameAction,
   type LogEntry,
 } from '../engine';
+import { firstShownEntry, shownKnowledge, type ClueMemory } from '../lib/clueMemory';
 import { clueText, formatLogEntry } from '../lib/format';
 import { assignGlyphs } from '../lib/glyphs';
 import { SUIT } from '../lib/ink';
@@ -28,6 +30,12 @@ import { sfxClue, sfxDraw, sfxFirework, sfxPlay, sfxSizzle, sfxTurn } from '../l
 const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
 
 const CLUEABLE_COLORS: Exclude<Color, 'rainbow'>[] = ['red', 'yellow', 'green', 'blue', 'white'];
+
+const CLUE_MEMORY: { value: ClueMemory; label: string; hint: string }[] = [
+  { value: 'always', label: 'Always', hint: 'Clues stay on your cards until they leave your hand.' },
+  { value: 'untilMove', label: 'Until I move', hint: 'Gone once you play, discard or give a clue.' },
+  { value: 'never', label: 'Never', hint: 'Expert: matching cards flash once, then it’s up to you.' },
+];
 
 interface Reveal {
   key: number;
@@ -190,67 +198,10 @@ export function GameScreen({
     sfxClue();
   };
 
-  // ----- own-hand drag-to-reorder -----
-  const handRef = useRef<HTMLDivElement>(null);
-  const [localOrder, setLocalOrder] = useState<number[]>(view.ownHand.map((c) => c.id));
-  const drag = useRef<{ id: number; startX: number; moved: boolean } | null>(null);
-  const [dragId, setDragId] = useState<number | null>(null);
-
-  useEffect(() => {
-    const ids = view.ownHand.map((c) => c.id);
-    setLocalOrder((prev) => {
-      const same = prev.length === ids.length && prev.every((id) => ids.includes(id));
-      return same ? prev : ids;
-    });
-  }, [view.ownHand]);
-
-  const orderedOwnHand = localOrder
-    .map((id) => view.ownHand.find((c) => c.id === id))
-    .filter((c): c is NonNullable<typeof c> => Boolean(c));
-
-  const onCardPointerDown = (id: number, e: React.PointerEvent) => {
-    if (gameOver) return;
-    drag.current = { id, startX: e.clientX, moved: false };
-    setDragId(id);
-    (e.target as Element).setPointerCapture?.(e.pointerId);
-  };
-
-  const onCardPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
-    if (!d || !handRef.current) return;
-    if (Math.abs(e.clientX - d.startX) > 8) d.moved = true;
-    if (!d.moved) return;
-    const cards = Array.from(handRef.current.querySelectorAll('[data-own-card]'));
-    let targetIdx = cards.length - 1;
-    for (let i = 0; i < cards.length; i++) {
-      const rect = cards[i].getBoundingClientRect();
-      if (e.clientX < rect.left + rect.width / 2) {
-        targetIdx = i;
-        break;
-      }
-    }
-    setLocalOrder((prev) => {
-      const from = prev.indexOf(d.id);
-      if (from === -1 || from === targetIdx) return prev;
-      const next = prev.filter((x) => x !== d.id);
-      next.splice(targetIdx, 0, d.id);
-      return next;
-    });
-  };
-
-  const onCardPointerUp = () => {
-    const d = drag.current;
-    drag.current = null;
-    setDragId(null);
-    if (!d) return;
-    if (d.moved) {
-      const viewOrder = view.ownHand.map((c) => c.id);
-      if (localOrder.join(',') !== viewOrder.join(',')) onReorder(localOrder);
-    } else {
-      setSelectedCardId((cur) => (cur === d.id ? null : d.id));
-      setCluePick(null);
-      setClueOpen(false);
-    }
+  const selectOwnCard = (id: number) => {
+    setSelectedCardId((cur) => (cur === id ? null : id));
+    setCluePick(null);
+    setClueOpen(false);
   };
 
   // ----- actions -----
@@ -292,7 +243,15 @@ export function GameScreen({
     );
   }, [cluePick, clueTarget, view.partnerHands]);
 
-  const selectedCard = orderedOwnHand.find((c) => c.id === selectedCardId);
+  const selectedCard = view.ownHand.find((c) => c.id === selectedCardId);
+  const knowledge = useMemo(() => shownKnowledge(view, prefs.clueMemory), [view, prefs.clueMemory]);
+  /** Every visible log line, oldest first. */
+  const logLines = useMemo(() => {
+    const shownFrom = firstShownEntry(view, prefs.clueMemory);
+    return view.log
+      .map((entry, i) => ({ key: i, text: formatLogEntry(entry, names, me, i < shownFrom) }))
+      .filter((line) => line.text);
+  }, [view, prefs.clueMemory, names, me]);
   const glyphs = useMemo(() => assignGlyphs(view), [view]);
   const turnName = view.status !== 'playing' ? null : view.currentPlayer === me ? 'Your turn' : `${names[view.currentPlayer]}’s turn`;
   const disconnected = room.players.filter((p) => !p.connected);
@@ -464,10 +423,7 @@ export function GameScreen({
       {/* ---- latest log line ---- */}
       <button type="button" className="log-ticker frame" onClick={() => setLogOpen(true)}>
         <span className="ticker-text">
-          {[...view.log]
-            .reverse()
-            .map((e) => formatLogEntry(e, names, me, !prefs.clueIndicators))
-            .find((t) => t) ?? 'Game started. Good luck!'}
+          {logLines[logLines.length - 1]?.text ?? 'Game started. Good luck!'}
         </span>
         <span className="ticker-more">Log</span>
       </button>
@@ -475,27 +431,16 @@ export function GameScreen({
       {/* ---- own hand ---- */}
       <section className="own-hand-area">
         <Bracket active={myTurn}>Your hand</Bracket>
-        <div className="hand own" ref={handRef}>
-          {orderedOwnHand.map((c) => (
-            <div
-              key={c.id}
-              data-own-card
-              className={`own-card-slot ${dragId === c.id ? 'dragging' : ''}`}
-              onPointerDown={(e) => onCardPointerDown(c.id, e)}
-              onPointerMove={onCardPointerMove}
-              onPointerUp={onCardPointerUp}
-              onPointerCancel={onCardPointerUp}
-            >
-              <CardBack
-                knowledge={c.knowledge}
-                glyph={glyphs.get(c.id)}
-                showIndicators={prefs.clueIndicators}
-                flashing={flashIds.has(c.id)}
-                selected={selectedCardId === c.id}
-              />
-            </div>
-          ))}
-        </div>
+        <OwnHand
+          hand={view.ownHand}
+          knowledge={knowledge}
+          glyphs={glyphs}
+          flashIds={flashIds}
+          selectedId={selectedCardId}
+          disabled={gameOver}
+          onSelect={selectOwnCard}
+          onReorder={onReorder}
+        />
         <p className="own-hand-hint">{myTurn ? 'Tap a card to play or discard it. ' : ''}Drag to reorder.</p>
       </section>
 
@@ -504,7 +449,12 @@ export function GameScreen({
         <section className={`dock ${clueOpen ? 'clue-open' : ''} ${selectedCard ? 'has-card' : ''}`} aria-label="Your move">
           {selectedCard ? (
             <div className="dock-panel">
-              {prefs.clueIndicators && <KnownInfo knowledge={selectedCard.knowledge} />}
+              {prefs.clueMemory !== 'never' && (
+                <KnownInfo
+                  knowledge={knowledge.get(selectedCard.id) ?? selectedCard.knowledge}
+                  noneText={prefs.clueMemory === 'always' ? 'No clues on this card' : 'No clues since your last move'}
+                />
+              )}
               {!myTurn && <p className="muted">Wait for your turn to play or discard</p>}
               {myTurn && !canDiscard && <p className="muted">You can’t discard while all clue tokens are available</p>}
             </div>
@@ -599,13 +549,9 @@ export function GameScreen({
         <Sheet onClose={() => setLogOpen(false)}>
           <h2>Action log</h2>
           <ul className="log-list">
-            {view.log
-              .map((entry, i) => ({ entry, i, text: formatLogEntry(entry, names, me, !prefs.clueIndicators) }))
-              .filter((x) => x.text)
-              .reverse()
-              .map((x) => (
-                <li key={x.i}>{x.text}</li>
-              ))}
+            {[...logLines].reverse().map((line) => (
+              <li key={line.key}>{line.text}</li>
+            ))}
           </ul>
           <button type="button" className="ghost-btn" onClick={() => setLogOpen(false)}>Close</button>
         </Sheet>
@@ -615,17 +561,23 @@ export function GameScreen({
       {prefsOpen && (
         <Sheet onClose={() => setPrefsOpen(false)}>
           <h2>Your preferences</h2>
-          <label className="setting-row checkbox">
-            <input
-              type="checkbox"
-              checked={prefs.clueIndicators}
-              onChange={(e) => updatePrefs({ clueIndicators: e.target.checked })}
-            />
-            <span>
-              Clue indicators on my cards
-              <em className="muted block">off = expert mode: remember clues yourself</em>
-            </span>
-          </label>
+          <div className="clue-memory" role="group" aria-labelledby="clue-memory-label">
+            <span id="clue-memory-label">Show clues on my cards</span>
+            <div className="segmented">
+              {CLUE_MEMORY.map(({ value, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={prefs.clueMemory === value ? 'active' : ''}
+                  aria-pressed={prefs.clueMemory === value}
+                  onClick={() => updatePrefs({ clueMemory: value })}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <em className="muted">{CLUE_MEMORY.find((m) => m.value === prefs.clueMemory)?.hint}</em>
+          </div>
           <label className="setting-row checkbox">
             <span>New cards enter on the</span>
             <div className="segmented small">

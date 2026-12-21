@@ -268,7 +268,7 @@ export default function App() {
         key={session.playerId}
         snapshot={snapshot}
         playerId={session.playerId}
-        prefs={scene?.expert ? { ...prefs, clueIndicators: false } : prefs}
+        prefs={scene?.expert ? { ...prefs, clueMemory: 'never' } : prefs}
         initialUi={scene?.ui}
         updatePrefs={updatePrefs}
         onAction={submitAction}

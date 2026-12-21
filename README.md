@@ -4,6 +4,8 @@ A remote multiplayer web app for the cooperative card game **Hanabi**, for 2–3
 phones/tablets/laptops while talking over FaceTime/Zoom. See [`SPEC.md`](SPEC.md) for the full
 product spec.
 
+**Play:** https://nabi-u4bw.vercel.app/
+
 ## Status
 
 | Build-order step | Status |

@@ -52,7 +52,7 @@ export function getPlayerView(state: GameState, playerIndex: number): PlayerView
  * is already visible in their hand), so draws are safe. Play/discard entries
  * reveal full card identity — fine, those cards are public once they leave a
  * hand. Nothing in the log leaks hidden info, so the engine-level log is the
- * same for everyone. (Clue-censoring for the indicators-off preference is a
+ * same for everyone. (Clue-censoring for the clue-memory preference is a
  * DISPLAY choice, applied in the UI, so toggling the preference mid-game
  * behaves correctly without needing new data.)
  */
