@@ -118,8 +118,8 @@ function StatsSheet({ load, onClose }: { load: LoadStats; onClose: () => void })
 }
 
 /** "Stats" button that opens the group's stats sheet. */
-export function StatsButton({ load, small }: { load: LoadStats; small?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function StatsButton({ load, small, initiallyOpen }: { load: LoadStats; small?: boolean; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen ?? false);
   return (
     <>
       <button type="button" className={`ghost-btn${small ? ' small' : ''}`} onClick={() => setOpen(true)}>

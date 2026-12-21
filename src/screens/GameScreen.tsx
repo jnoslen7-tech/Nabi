@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '../backend';
+import type { SceneUi } from '../demo/scene';
 import { CardBack, CardFace, negativeInfoText } from '../components/Card';
 import { FireworksLayer, useFireworks } from '../components/Fireworks';
 import { EndScreenComparison, StatsButton, useGroupStats, type LoadStats } from '../components/Stats';
@@ -41,6 +42,7 @@ export function GameScreen({
   onBackToLobby,
   alertsControl,
   loadStats,
+  initialUi,
   error,
   clearError,
 }: {
@@ -56,6 +58,8 @@ export function GameScreen({
   alertsControl: ReactNode;
   /** Group stats from the server; undefined in demo mode. */
   loadStats?: LoadStats;
+  /** Demo scenes only: what to have open at the start. */
+  initialUi?: SceneUi;
   error: string | null;
   clearError: () => void;
 }) {
@@ -77,12 +81,16 @@ export function GameScreen({
   const clueColorOptions = CLUEABLE_COLORS.filter((c) => colorsInPlay.includes(c));
 
   // ----- selection / clue-building state -----
-  const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
-  const [clueTarget, setClueTarget] = useState<number | null>(partners.length === 1 ? partners[0] : null);
-  const [cluePick, setCluePick] = useState<Clue | null>(null);
-  const [logOpen, setLogOpen] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<number | null>(
+    () => view.ownHand[initialUi?.selectedPosition ?? -1]?.id ?? null,
+  );
+  const [clueTarget, setClueTarget] = useState<number | null>(
+    initialUi?.clueTarget ?? (partners.length === 1 ? partners[0] : null),
+  );
+  const [cluePick, setCluePick] = useState<Clue | null>(initialUi?.cluePick ?? null);
+  const [logOpen, setLogOpen] = useState(initialUi?.sheet === 'log');
+  const [discardOpen, setDiscardOpen] = useState(initialUi?.sheet === 'discards');
+  const [prefsOpen, setPrefsOpen] = useState(initialUi?.sheet === 'preferences');
 
   // ----- animation state -----
   const [flashIds, setFlashIds] = useState<Set<number>>(new Set());
@@ -141,7 +149,10 @@ export function GameScreen({
   }, [myTurn, prefs.vibrate]);
 
   // Reset transient selections when the turn moves on.
+  const shownTurn = useRef(view.turn);
   useEffect(() => {
+    if (shownTurn.current === view.turn) return;
+    shownTurn.current = view.turn;
     setSelectedCardId(null);
     setCluePick(null);
     if (partners.length === 1) setClueTarget(partners[0]);
@@ -648,7 +659,7 @@ export function GameScreen({
               <button type="button" className="ghost-btn small" onClick={() => setLogOpen(true)}>
                 View log
               </button>
-              {loadStats && <StatsButton load={loadStats} small />}
+              {loadStats && <StatsButton load={loadStats} small initiallyOpen={initialUi?.sheet === 'stats'} />}
             </div>
           </div>
         </div>
