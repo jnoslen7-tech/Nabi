@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { RoomInfo } from '../backend';
-import { PRESETS, type GameSettings, type Preset } from '../engine';
+import { SuitLabel, SuitSymbol, Wordmark } from '../components/Ink';
+import { PRESETS, suitsFor, type GameSettings, type Preset } from '../engine';
 
 function detectPreset(s: GameSettings): Preset {
   for (const [name, p] of Object.entries(PRESETS)) {
@@ -61,14 +62,15 @@ export function Lobby({
   return (
     <div className="screen lobby">
       <header className="lobby-header">
-        <p className="lobby-label">room code</p>
+        <Wordmark as="p" />
+        <p className="lobby-label">Room code</p>
         <h1 className="room-code">{room.roomCode}</h1>
         <button type="button" className="ghost-btn" onClick={copyLink}>
-          {copied ? 'Link copied ✓' : isMock ? 'Copy link (demo: same device only)' : 'Copy join link'}
+          {copied ? 'Link copied' : isMock ? 'Copy link (demo: same device only)' : 'Copy join link'}
         </button>
       </header>
 
-      <section className="lobby-players">
+      <section className="lobby-players frame">
         <h2>Players</h2>
         <ul>
           {room.players.map((p) => (
@@ -85,7 +87,7 @@ export function Lobby({
             Array.from({ length: 3 - room.players.length }, (_, i) => (
               <li key={`empty-${i}`} className="player-row empty">
                 <span className="player-dot empty" />
-                <span className="player-name">waiting for a friend…</span>
+                <span className="player-name">Waiting for a friend…</span>
               </li>
             ))}
         </ul>
@@ -104,7 +106,7 @@ export function Lobby({
 
       <section className="lobby-alerts">{alertsControl}</section>
 
-      <section className="lobby-settings">
+      <section className="lobby-settings frame">
         <h2>Settings {!isHost && <span className="muted">(host chooses)</span>}</h2>
 
         <div className="segmented presets">
@@ -136,7 +138,7 @@ export function Lobby({
         <label className="setting-row">
           <span>
             Errors allowed
-            {s.errorsAllowed === 0 && <em className="muted"> — sudden death!</em>}
+            {s.errorsAllowed === 0 && <em className="muted"> (sudden death!)</em>}
           </span>
           <div className="stepper">
             <button type="button" disabled={!isHost || s.errorsAllowed <= 0} onClick={() => set({ errorsAllowed: s.errorsAllowed - 1 })}>−</button>
@@ -156,13 +158,21 @@ export function Lobby({
                 className={s.suits === n ? 'active' : ''}
                 onClick={() => set({ suits: n })}
               >
-                {n === 6 ? '6 🌈' : n}
+                {n}
               </button>
             ))}
           </div>
         </label>
+        <ul className="suit-key" aria-label="Suits in play">
+          {suitsFor(s.suits).map((suit) => (
+            <li key={suit} className={`suit-${suit}`}>
+              <SuitSymbol suit={suit} />
+              <SuitLabel suit={suit} />
+            </li>
+          ))}
+        </ul>
         {s.suits === 6 && (
-          <p className="muted hint">Rainbow cards match every color clue but build their own stack.</p>
+          <p className="muted hint">Multicolor cards match every color clue but build their own stack.</p>
         )}
 
         <label className="setting-row checkbox">
@@ -181,14 +191,14 @@ export function Lobby({
       {isHost ? (
         <button
           type="button"
-          className="primary-btn"
+          className="btn primary lobby-start"
           disabled={room.players.length < 2}
           onClick={onStart}
         >
-          {room.players.length < 2 ? 'Waiting for players…' : `Start with ${room.players.length} players 🎆`}
+          {room.players.length < 2 ? 'Waiting for players…' : `Start with ${room.players.length} players`}
         </button>
       ) : (
-        <p className="muted center">Waiting for the host to start…</p>
+        <p className="muted center lobby-start">Waiting for the host to start…</p>
       )}
     </div>
   );

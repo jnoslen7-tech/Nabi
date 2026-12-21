@@ -77,7 +77,7 @@ export function TurnAlerts({ backend, seat }: { backend: GameBackend; seat: Seat
       )}
 
       {state === 'ask' && (
-        <button type="button" className="primary-btn slim" onClick={turnOn} disabled={busy}>
+        <button type="button" className="btn primary" onClick={turnOn} disabled={busy}>
           {busy ? '…' : 'Turn on turn alerts'}
         </button>
       )}

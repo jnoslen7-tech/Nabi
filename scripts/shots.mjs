@@ -34,7 +34,7 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 let failed = false;
 const jobs = Object.entries(SIZES).map(async ([size, viewport]) => {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1.5, reducedMotion: 'reduce' });
   const page = await context.newPage();
   page.on('pageerror', (e) => {
     failed = true;
@@ -48,7 +48,7 @@ const jobs = Object.entries(SIZES).map(async ([size, viewport]) => {
     await page.screenshot({
       path: path.join(out, `${name}-${size}.jpg`),
       type: 'jpeg',
-      quality: 85,
+      quality: 75,
       animations: 'disabled',
     });
   }

@@ -186,7 +186,7 @@ export default function App() {
 
   const demoBanner = backend.isMock && (
     <div className="demo-banner">
-      Demo mode — no backend connected
+      <span>Demo mode: no backend connected</span>
       {localSeats.length > 1 && session && (
         <span className="seat-switcher">
           {localSeats.map((s) => (

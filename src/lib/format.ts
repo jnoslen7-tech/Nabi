@@ -1,16 +1,8 @@
 import type { Clue, LogEntry } from '../engine';
-
-const COLOR_NAMES: Record<string, string> = {
-  red: 'red',
-  yellow: 'yellow',
-  green: 'green',
-  blue: 'blue',
-  white: 'white',
-  rainbow: 'rainbow',
-};
+import { SUIT } from './ink';
 
 export function clueText(clue: Clue): string {
-  return clue.kind === 'color' ? `${COLOR_NAMES[clue.color]}s` : `${clue.number}s`;
+  return clue.kind === 'color' ? `${SUIT[clue.color].name}s` : `${clue.number}s`;
 }
 
 /**
@@ -37,21 +29,21 @@ export function formatLogEntry(
       return `${name(entry.actor)} ${verb} ${who} ${clueText(entry.clue)} (${count} card${count === 1 ? '' : 's'})`;
     }
     case 'play': {
-      const card = `${COLOR_NAMES[entry.card.color]} ${entry.card.number}`;
+      const card = `${SUIT[entry.card.color].name} ${entry.card.number}`;
       if (entry.success) {
-        const extra = entry.completedStack ? ' — stack complete! 🎆' : '';
-        return `${name(entry.actor)} played a ${card} ✓${extra}`;
+        const extra = entry.completedStack ? '. Stack complete!' : '';
+        return `${name(entry.actor)} played a ${card}${extra}`;
       }
-      return `${name(entry.actor)} misplayed a ${card} ✗ (fuse burned)`;
+      return `${name(entry.actor)} misplayed a ${card} (fuse burned)`;
     }
     case 'discard':
-      return `${name(entry.actor)} discarded a ${COLOR_NAMES[entry.card.color]} ${entry.card.number}`;
+      return `${name(entry.actor)} discarded a ${SUIT[entry.card.color].name} ${entry.card.number}`;
     case 'draw':
       return ''; // draws are implicit; skip in the visible log
     case 'gameEnd':
       switch (entry.outcome) {
         case 'won':
-          return `Perfect show — every stack complete! Final score ${entry.score} 🎆`;
+          return `Perfect show — every stack complete! Final score ${entry.score}`;
         case 'lost':
           return `The fuses ran out. Final score ${entry.score}`;
         case 'finished':

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Firework, Wordmark } from '../components/Ink';
 
 export function Home({
   initialRoomCode,
@@ -31,13 +32,20 @@ export function Home({
   return (
     <div className="screen home">
       <div className="home-hero">
-        <div className="home-lantern">花火</div>
-        <h1>Hanabi</h1>
-        <p className="tagline">build fireworks together, one clue at a time</p>
+        <svg className="home-art" viewBox="0 0 220 112" aria-hidden="true">
+          <g className="stems">
+            <path d="M60 70V112M112 58V112M166 78V112" />
+          </g>
+          <Firework suit="yellow" level={3} cx={60} cy={66} radius={36} hole={5} />
+          <Firework suit="red" level={5} cx={112} cy={52} radius={50} hole={6} />
+          <Firework suit="white" level={2} cx={166} cy={74} radius={34} hole={5} />
+        </svg>
+        <Wordmark />
+        <p className="tagline">Build fireworks together, one clue at a time</p>
       </div>
 
       <form
-        className="home-form"
+        className="home-form frame"
         onSubmit={(e) => {
           e.preventDefault();
           if (!canSubmit || busy) return;
@@ -48,6 +56,7 @@ export function Home({
         <input
           className="text-input"
           placeholder="Your name"
+          aria-label="Your name"
           value={name}
           maxLength={16}
           autoFocus
@@ -99,7 +108,7 @@ export function Home({
 
         {error && <p className="error-text">{error}</p>}
 
-        <button type="submit" className="primary-btn" disabled={!canSubmit || busy}>
+        <button type="submit" className="btn primary" disabled={!canSubmit || busy}>
           {busy ? '…' : mode === 'create' ? 'Create room' : 'Join room'}
         </button>
       </form>

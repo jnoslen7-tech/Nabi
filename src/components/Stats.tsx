@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GroupStats, SettingsStats, StatsFigures } from '../backend';
 import type { GameSettings } from '../engine';
+import { Sheet } from './Sheet';
 
 /**
  * Group stats UI: the "Stats" button + sheet (lobby and end screen) and the
  * end screen's "this game vs. the group" line. Server-only: App renders none of
- * this in demo mode. Styling is deliberately plain; a design pass comes later.
+ * this in demo mode.
  */
 
 export type LoadStats = () => Promise<GroupStats>;
@@ -34,7 +35,7 @@ export const formatAverage = (avg: number | null) =>
   avg === null ? '–' : Number.isInteger(avg) ? String(avg) : avg.toFixed(1);
 
 export const settingsLabel = (s: Pick<SettingsStats, 'maxClues' | 'errorsAllowed' | 'suits'>) =>
-  `${s.maxClues} clues · ${s.errorsAllowed} error${s.errorsAllowed === 1 ? '' : 's'} · ${s.suits} suits${s.suits === 6 ? ' 🌈' : ''}`;
+  `${s.maxClues} clues · ${s.errorsAllowed} error${s.errorsAllowed === 1 ? '' : 's'} · ${s.suits} suits`;
 
 export const sameSettings = (b: SettingsStats, s: GameSettings) =>
   b.maxClues === s.maxClues && b.errorsAllowed === s.errorsAllowed && b.suits === s.suits;
@@ -68,51 +69,49 @@ function StatsSheet({ load, onClose }: { load: LoadStats; onClose: () => void })
   const { stats, error } = useGroupStats(load, openedAt);
 
   return createPortal(
-    <div className="overlay stats-overlay" onClick={onClose}>
-      <div className="sheet stats-sheet" onClick={(e) => e.stopPropagation()}>
-        <h2>Stats</h2>
-        {error && <p className="error-text">{error}</p>}
-        {!stats && !error && <p className="muted">Loading…</p>}
-        {stats && (
-          <>
-            <p className="muted">{groupLabel(stats.players)}, all games together</p>
-            {stats.overall.gamesPlayed === 0 ? (
-              <p className="muted">No finished games yet for this group. Play one and it shows up here.</p>
-            ) : (
-              <>
-                <Figures f={stats.overall} />
-                <p className="muted hint">Streak: games in a row without bombing out.</p>
+    <Sheet className="stats-overlay" onClose={onClose}>
+      <h2>Stats</h2>
+      {error && <p className="error-text">{error}</p>}
+      {!stats && !error && <p className="muted">Loading…</p>}
+      {stats && (
+        <>
+          <p className="muted">{groupLabel(stats.players)}, all games together</p>
+          {stats.overall.gamesPlayed === 0 ? (
+            <p className="muted">No finished games yet for this group. Play one and it shows up here.</p>
+          ) : (
+            <>
+              <Figures f={stats.overall} />
+              <p className="muted hint">Streak: games in a row without bombing out.</p>
 
-                <h3 className="stats-h3">Last {stats.overall.recentScores.length}</h3>
-                <ol className="stats-recent">
-                  {stats.overall.recentScores.map((g, i) => (
-                    <li key={i} className={g.outcome === 'lost' ? 'lost' : g.score >= g.maxScore ? 'perfect' : ''}>
-                      {g.score}
-                      <span className="muted">/{g.maxScore}</span>
-                      {g.outcome === 'lost' && ' 💨'}
-                    </li>
-                  ))}
-                </ol>
-                <p className="muted hint">Newest first. 💨 marks a bomb-out.</p>
-
-                <h3 className="stats-h3">By settings</h3>
-                {stats.bySettings.map((b) => (
-                  <section key={settingsLabel(b)} className="stats-bucket">
-                    <p className="stats-bucket-label">
-                      {settingsLabel(b)} <span className="muted">(out of {b.maxScore})</span>
-                    </p>
-                    <Figures f={b} />
-                  </section>
+              <h3 className="stats-h3">Last {stats.overall.recentScores.length}</h3>
+              <ol className="stats-recent">
+                {stats.overall.recentScores.map((g, i) => (
+                  <li key={i} className={g.outcome === 'lost' ? 'lost' : g.score >= g.maxScore ? 'perfect' : ''}>
+                    {g.score}
+                    <span className="muted">/{g.maxScore}</span>
+                    {g.outcome === 'lost' && <span className="lost-mark" title="Bombed out"> ◆</span>}
+                  </li>
                 ))}
-              </>
-            )}
-          </>
-        )}
-        <button type="button" className="ghost-btn" onClick={onClose}>
-          Close
-        </button>
-      </div>
-    </div>,
+              </ol>
+              <p className="muted hint">Newest first. <span className="lost-mark">◆</span> marks a bomb-out.</p>
+
+              <h3 className="stats-h3">By settings</h3>
+              {stats.bySettings.map((b) => (
+                <section key={settingsLabel(b)} className="stats-bucket">
+                  <p className="stats-bucket-label">
+                    {settingsLabel(b)} <span className="muted">(out of {b.maxScore})</span>
+                  </p>
+                  <Figures f={b} />
+                </section>
+              ))}
+            </>
+          )}
+        </>
+      )}
+      <button type="button" className="ghost-btn" onClick={onClose}>
+        Close
+      </button>
+    </Sheet>,
     document.body,
   );
 }

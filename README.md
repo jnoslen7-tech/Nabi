@@ -15,7 +15,7 @@ product spec.
 | Card ids carry no card identity | ✅ done — ids assigned after the shuffle in both engines (migration `002`) |
 | TS ↔ SQL engine parity | ✅ done — 216 bot-played games through both engines in an in-process Postgres (PGlite), `src/engine/__tests__/sql/` |
 | CI | ✅ `npm test` + `npm run build` on every push and PR (`.github/workflows/ci.yml`) |
-| Installable app (PWA) | ✅ manifest, placeholder icons, iOS meta tags, push-only service worker (`public/sw.js`, no caching) |
+| Installable app (PWA) | ✅ manifest, 花火 seal icons, iOS meta tags, push-only service worker (`public/sw.js`, no caching) |
 | Group stats | ✅ code done — migration `004`, `get_stats` RPC, Stats view in lobby and end screen (hidden in demo mode). ⏳ run `004_stats.sql` in the SQL editor ([SETUP.md](SETUP.md#applying-004-group-stats-to-an-existing-project)) |
 | Remembered choices | ✅ last name and the host's last-used settings, per device |
 | "Your turn" alerts (Web Push, incl. iPhone/iPad) | ✅ code done — migration `003`, Edge Function `supabase/functions/send-turn-push/`, state-aware setting. ⏳ needs deployment: keys, Vault entries and env listed in [`SETUP.md`](SETUP.md#4-turn-alerts-web-push) |
@@ -33,6 +33,7 @@ npm install
 npm run dev        # local dev server
 npm test           # engine + push unit tests, TS/SQL parity and migration suites (~30 s)
 npm run build      # production build → dist/
+npm run shots      # screenshot every demo scene into design/screenshots/
 ```
 
 ## Deploy a preview (Vercel)
@@ -54,4 +55,9 @@ npm run build      # production build → dist/
 - `supabase/functions/send-turn-push/` — the Edge Function that sends them; `logic.ts` holds every
   decision (recipients, staleness, payload) as pure code, unit-tested in `src/lib/__tests__/`.
 - `src/screens/`, `src/components/` — React UI (home → lobby → game → end).
-- `src/styles.css` — the night-sky / lantern theme.
+- `src/styles.css` — the ink and paper theme; `src/components/Ink.tsx` and `src/lib/ink.ts` draw the suit
+  symbols, fireworks and card backs.
+- `src/demo/` — demo scenes for design review: `?scene=midgame`, `?scene=clue`, … (names in `scene.ts`).
+  They only exist in demo mode and do nothing once Supabase is configured.
+- `design/` — reference images, icon sources and the latest screenshots. `scripts/fonts.mjs` and
+  `scripts/icons.mjs` regenerate the fonts and icons.
