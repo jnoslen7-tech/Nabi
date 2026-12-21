@@ -120,7 +120,8 @@ export function loadLastSettings(): GameSettings {
         int(s.maxClues, 2, 10) &&
         int(s.errorsAllowed, 0, 4) &&
         (s.suits === 4 || s.suits === 5 || s.suits === 6) &&
-        typeof s.allowDiscardAtMaxClues === 'boolean'
+        typeof s.allowDiscardAtMaxClues === 'boolean' &&
+        (s.replenishClues === undefined || typeof s.replenishClues === 'boolean') // saved before the rule existed
       ) {
         return {
           ...DEFAULT_SETTINGS,
@@ -128,6 +129,7 @@ export function loadLastSettings(): GameSettings {
           errorsAllowed: s.errorsAllowed!,
           suits: s.suits,
           allowDiscardAtMaxClues: s.allowDiscardAtMaxClues,
+          replenishClues: s.replenishClues ?? false,
         };
       }
     }
@@ -139,8 +141,11 @@ export function loadLastSettings(): GameSettings {
 
 export function saveLastSettings(settings: GameSettings): void {
   try {
-    const { maxClues, errorsAllowed, suits, allowDiscardAtMaxClues } = settings;
-    localStorage.setItem(LAST_SETTINGS_KEY, JSON.stringify({ maxClues, errorsAllowed, suits, allowDiscardAtMaxClues }));
+    const { maxClues, errorsAllowed, suits, allowDiscardAtMaxClues, replenishClues } = settings;
+    localStorage.setItem(
+      LAST_SETTINGS_KEY,
+      JSON.stringify({ maxClues, errorsAllowed, suits, allowDiscardAtMaxClues, replenishClues }),
+    );
   } catch {
     /* ignore */
   }

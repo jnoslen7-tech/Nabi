@@ -14,7 +14,8 @@ Everything is done from the Supabase web dashboard. Total time: ~3 minutes.
    "policy ... does not exist, skipping" are fine — the script is safe to re-run.
 7. Repeat steps 3–6 with [`supabase/migrations/002_shuffle_card_ids.sql`](supabase/migrations/002_shuffle_card_ids.sql),
    then with [`supabase/migrations/003_push_turn_alerts.sql`](supabase/migrations/003_push_turn_alerts.sql),
-   then with [`supabase/migrations/004_stats.sql`](supabase/migrations/004_stats.sql).
+   then with [`supabase/migrations/004_stats.sql`](supabase/migrations/004_stats.sql),
+   then with [`supabase/migrations/005_replenishing_clues.sql`](supabase/migrations/005_replenishing_clues.sql).
    003 is safe to run before turn alerts are configured: until the pieces in
    [Turn alerts](#4-turn-alerts-web-push) exist, it simply sends nothing.
 
@@ -54,6 +55,16 @@ after it: 001 would make `match_results` publicly readable again.
 
 Verify: `select group_key, player_names from public.match_results limit 5;` shows keys such as
 `["ken", "maria"]`.
+
+## Applying 005 (Replenishing Clues) to an existing project
+
+Run [`supabase/migrations/005_replenishing_clues.sql`](supabase/migrations/005_replenishing_clues.sql)
+once, the same way (copy, paste, **Run**), **before** deploying the app version that has the
+setting. Until it is run, the setting can be ticked in the lobby but the server ignores it.
+
+It replaces one function (`hanabi_apply_action`) and touches no data. Rooms and games that
+already exist don't have the setting, so they carry on under the usual clue rules. If you ever
+re-run 001 or 002, run 005 again after them.
 
 ## 2. Verify Realtime is on for the `rooms` table
 
@@ -189,6 +200,7 @@ taps **Turn on turn alerts** in the lobby or ⚙ preferences.
 | --- | --- |
 | "Could not find the function public.create_room" | Migration not run — repeat step 1. |
 | Stats button: "Could not find the function public.get_stats" | Migration 004 not run. See [Applying 004](#applying-004-group-stats-to-an-existing-project). |
+| Replenishing Clues is ticked but plays don't recover tokens | Migration 005 not run. See [Applying 005](#applying-005-replenishing-clues-to-an-existing-project). |
 | "Rematch is only available after a game ends" | Expected after 002: rematch is offered from the end screen only. |
 | "Not authorized for this room" | Browser storage was cleared; rejoin with the room code to get a fresh seat. |
 | Moves only appear after ~2.5 s | Realtime is off — check step 2 (polling fallback is carrying the game). |

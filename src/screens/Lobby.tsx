@@ -9,7 +9,8 @@ function detectPreset(s: GameSettings): Preset {
       s.maxClues === p.maxClues &&
       s.errorsAllowed === p.errorsAllowed &&
       s.suits === p.suits &&
-      s.allowDiscardAtMaxClues === p.allowDiscardAtMaxClues
+      s.allowDiscardAtMaxClues === p.allowDiscardAtMaxClues &&
+      Boolean(s.replenishClues) === Boolean(p.replenishClues)
     ) {
       return name as Preset;
     }
@@ -179,10 +180,27 @@ export function Lobby({
           <input
             type="checkbox"
             disabled={!isHost}
-            checked={s.allowDiscardAtMaxClues}
+            checked={Boolean(s.replenishClues)}
+            onChange={(e) => set({ replenishClues: e.target.checked })}
+          />
+          <span>
+            House rule: Replenishing Clues
+            <em className="muted block">Each successful play recovers a clue token, and a 5 recovers two</em>
+          </span>
+        </label>
+
+        {/* Replenishing Clues rules this out. The host's choice is kept for when that is turned off. */}
+        <label className="setting-row checkbox">
+          <input
+            type="checkbox"
+            disabled={!isHost || s.replenishClues}
+            checked={s.allowDiscardAtMaxClues && !s.replenishClues}
             onChange={(e) => set({ allowDiscardAtMaxClues: e.target.checked })}
           />
-          <span>House rule: allow discarding at max clue tokens</span>
+          <span>
+            House rule: allow discarding at max clue tokens
+            {s.replenishClues && <em className="muted block">Not available with Replenishing Clues</em>}
+          </span>
         </label>
       </section>
 

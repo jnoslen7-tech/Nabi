@@ -43,6 +43,7 @@ Build a web app for the cooperative card game **Hanabi**, played by 2–3 humans
 - **Clue tokens:** adjustable 2–10 (default 8).
 - **Errors allowed:** adjustable 0–4 (default 3). At 0, the first misplay immediately ends the game — sudden-death mode.
 - **Colors:** 4, 5, or 6 suits. The 6th suit is **rainbow**, which matches ANY color clue but builds its own stack. Options: remove rainbow (standard 5-color), or 4 colors for an easier game.
+- **Replenishing Clues (house rule, default off):** every successful play recovers clue tokens: 1 for a 1–4, 2 in total for a 5. A discard still recovers 1 and is unavailable at the maximum, even if discarding at max tokens is allowed. A misplay recovers nothing and costs a fuse as usual. Recovery stops at the clue-token maximum; anything over is lost.
 - Preset Easy/Standard/Hard labels mapping to combinations of the above, plus Custom.
 
 ## Per-player preferences (each player sets their own, changeable mid-game)

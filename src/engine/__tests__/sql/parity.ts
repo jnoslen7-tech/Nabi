@@ -149,14 +149,17 @@ export async function runParityGame(db: PGlite, settings: GameSettings, seed: nu
   return stats;
 }
 
-/** Every settings combination the parity suite covers for one suit count. */
-export function settingsMatrix(suits: 4 | 5 | 6): GameSettings[] {
+/**
+ * Every settings combination the parity suite covers for one suit count. Without
+ * `replenishClues` the setting is absent, as in rooms made before the rule existed.
+ */
+export function settingsMatrix(suits: 4 | 5 | 6, replenishClues?: boolean): GameSettings[] {
   const out: GameSettings[] = [];
   for (const playerCount of [2, 3] as const)
     for (const maxClues of [2, 8, 10])
       for (const errorsAllowed of [0, 3])
         for (const allowDiscardAtMaxClues of [false, true])
-          out.push({ playerCount, maxClues, errorsAllowed, suits, allowDiscardAtMaxClues });
+          out.push({ playerCount, maxClues, errorsAllowed, suits, allowDiscardAtMaxClues, ...(replenishClues === undefined ? {} : { replenishClues }) });
   return out;
 }
 
@@ -164,7 +167,13 @@ export function settingsMatrix(suits: 4 | 5 | 6): GameSettings[] {
  * Register the parity suite for one suit count. Split per suit count so vitest
  * runs the three files (each with its own PGlite instance) in parallel.
  */
-export function defineParitySuite(suits: 4 | 5 | 6, seedsPerCombo: number, createDb: () => Promise<PGlite>): void {
+export function defineParitySuite(
+  suits: 4 | 5 | 6,
+  seedsPerCombo: number,
+  createDb: () => Promise<PGlite>,
+  replenishClues?: boolean,
+): void {
+  const matrix = settingsMatrix(suits, replenishClues);
   let db: PGlite;
   const outcomes = new Map<string, number>();
   const rejected = new Map<string, number>();
@@ -177,7 +186,7 @@ export function defineParitySuite(suits: 4 | 5 | 6, seedsPerCombo: number, creat
     await db?.close();
   });
 
-  settingsMatrix(suits).forEach((settings, comboIndex) => {
+  matrix.forEach((settings, comboIndex) => {
     const name = `${settings.playerCount}p clues=${settings.maxClues} errors=${settings.errorsAllowed} discardAtMax=${settings.allowDiscardAtMaxClues}`;
     it(name, async () => {
       for (let i = 0; i < seedsPerCombo; i++) {
@@ -191,7 +200,7 @@ export function defineParitySuite(suits: 4 | 5 | 6, seedsPerCombo: number, creat
   });
 
   it('exercised every ending and every kind of illegal move', () => {
-    expect(games).toBe(settingsMatrix(suits).length * seedsPerCombo);
+    expect(games).toBe(matrix.length * seedsPerCombo);
     for (const outcome of ['won', 'lost', 'finished']) {
       expect(outcomes.get(outcome) ?? 0, `games ending ${outcome}`).toBeGreaterThan(0);
     }

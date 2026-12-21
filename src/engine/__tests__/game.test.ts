@@ -266,6 +266,68 @@ describe('discard', () => {
   });
 });
 
+describe('house rule: Replenishing Clues', () => {
+  const HAND: Array<[Color, CardNumber]> = [['red', 1], ['blue', 4], ['green', 5], ['white', 3], ['yellow', 2]];
+  /** Jake's turn with `clues` tokens; his red 1, blue 4 and green 5 are playable, white 3 and yellow 2 are not. */
+  const at = (clues: number, overrides: Partial<GameSettings> = {}) => {
+    const g = rig(createGame(settings({ replenishClues: true, ...overrides }), 1), 0, HAND);
+    g.stacks = { ...g.stacks, blue: 3, green: 4 };
+    g.clues = clues;
+    return g;
+  };
+  const play = (g: GameState, position: number) => applyAction(g, 0, { type: 'play', cardId: g.hands[0][position].id });
+  const discard = (g: GameState) => applyAction(g, 0, { type: 'discard', cardId: g.hands[0][3].id });
+  const clue = (g: GameState) =>
+    applyAction(g, 0, { type: 'clue', targetPlayer: 1, clue: { kind: 'number', number: g.hands[1][0].number } });
+
+  it('a clue spends 1 token and needs at least 1', () => {
+    expect(clue(at(1)).clues).toBe(0);
+    expect(() => clue(at(0))).toThrow(/No clue tokens left/);
+  });
+
+  it('a discard recovers 1 token, and is unavailable at the maximum', () => {
+    expect(discard(at(3)).clues).toBe(4);
+    expect(discard(at(7)).clues).toBe(8);
+    expect(() => discard(at(8))).toThrow(/maximum/);
+    expect(() => discard(at(8, { allowDiscardAtMaxClues: true }))).toThrow(/maximum/);
+  });
+
+  it('a successful 1-4 recovers 1 token, and a 5 recovers 2 in total', () => {
+    expect(play(at(3), 0).clues).toBe(4);
+    expect(play(at(3), 1).clues).toBe(4);
+    expect(play(at(3), 2).clues).toBe(5);
+    expect(play(at(0), 2).clues).toBe(2);
+  });
+
+  it('a misplay recovers nothing, records 1 mistake and discards the card', () => {
+    const g = at(3);
+    const next = play(g, 3);
+    expect(next.clues).toBe(3);
+    expect(next.errors).toBe(1);
+    expect(next.discard).toEqual([g.hands[0][3]]);
+    // A misplayed 5 is still a misplay.
+    const five = { ...at(3), stacks: { ...g.stacks, green: 0 } };
+    expect(play(five, 2)).toMatchObject({ clues: 3, errors: 1 });
+  });
+
+  it('caps recovery at the configured maximum; the excess is lost', () => {
+    expect(play(at(8), 0).clues).toBe(8);
+    expect(play(at(7), 2).clues).toBe(8);
+    expect(play(at(4, { maxClues: 4 }), 2).clues).toBe(4);
+    expect(play(at(3, { maxClues: 4 }), 2).clues).toBe(4);
+  });
+
+  it.each([false, undefined])('changes nothing when it is %s', (replenishClues) => {
+    expect(play(at(3, { replenishClues }), 0).clues).toBe(3);
+    expect(play(at(3, { replenishClues }), 1).clues).toBe(3);
+    expect(play(at(3, { replenishClues }), 2).clues).toBe(4);
+    expect(play(at(3, { replenishClues }), 3)).toMatchObject({ clues: 3, errors: 1 });
+    expect(discard(at(3, { replenishClues })).clues).toBe(4);
+    expect(() => discard(at(8, { replenishClues }))).toThrow(/maximum/);
+    expect(discard(at(8, { replenishClues, allowDiscardAtMaxClues: true })).clues).toBe(8);
+  });
+});
+
 describe('turn order and validation', () => {
   it('rejects out-of-turn actions and replayed (duplicate) submissions', () => {
     const g = createGame(settings(), 1);

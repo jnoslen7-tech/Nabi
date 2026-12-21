@@ -162,6 +162,11 @@ function findInHand(state: GameState, player: number, cardId: number): number {
   return idx;
 }
 
+/** Whether the clue tokens allow a discard. Replenishing Clues overrides the discard-at-max house rule. */
+export function canDiscard(settings: GameSettings, clues: number): boolean {
+  return clues < settings.maxClues || (settings.allowDiscardAtMaxClues && !settings.replenishClues);
+}
+
 /** Draw a replacement into the player's hand on their preferred side. Mutates the (cloned) state. */
 function draw(state: GameState, player: number, side: DrawSide): void {
   if (state.deck.length === 0) return;
@@ -238,7 +243,7 @@ export function applyAction(prev: GameState, player: number, action: GameAction)
     }
 
     case 'discard': {
-      if (!state.settings.allowDiscardAtMaxClues && state.clues >= state.settings.maxClues) {
+      if (!canDiscard(state.settings, state.clues)) {
         throw new GameError('max_clues', 'Cannot discard at maximum clue tokens');
       }
       const idx = findInHand(state, player, action.cardId);
@@ -255,14 +260,12 @@ export function applyAction(prev: GameState, player: number, action: GameAction)
       const [card] = state.hands[player].splice(idx, 1);
       const height = state.stacks[card.color] ?? 0;
       const success = card.number === height + 1;
-      let completedStack = false;
+      const completedStack = success && card.number === 5;
 
       if (success) {
         state.stacks[card.color] = card.number;
-        if (card.number === 5) {
-          completedStack = true;
-          state.clues = Math.min(state.settings.maxClues, state.clues + 1);
-        }
+        const recovered = (completedStack ? 1 : 0) + (state.settings.replenishClues ? 1 : 0);
+        state.clues = Math.min(state.settings.maxClues, state.clues + recovered);
         if (getScore(state) === maxScore(state.settings)) {
           state.status = 'won';
         }

@@ -21,14 +21,20 @@ export interface GameSettings {
   suits: 4 | 5 | 6;
   /** House rule: allow discarding while at max clue tokens (default false = standard rule). */
   allowDiscardAtMaxClues: boolean;
+  /**
+   * House rule "Replenishing Clues": every successful play recovers a clue token
+   * (1-4: one, 5: two), and discarding at max clue tokens is never allowed.
+   * Absent in rooms made before the rule existed, which means off.
+   */
+  replenishClues?: boolean;
 }
 
 export type Preset = 'easy' | 'standard' | 'hard' | 'custom';
 
 export const PRESETS: Record<Exclude<Preset, 'custom'>, Omit<GameSettings, 'playerCount'>> = {
-  easy: { maxClues: 10, errorsAllowed: 4, suits: 4, allowDiscardAtMaxClues: false },
-  standard: { maxClues: 8, errorsAllowed: 3, suits: 5, allowDiscardAtMaxClues: false },
-  hard: { maxClues: 8, errorsAllowed: 2, suits: 6, allowDiscardAtMaxClues: false },
+  easy: { maxClues: 10, errorsAllowed: 4, suits: 4, allowDiscardAtMaxClues: false, replenishClues: false },
+  standard: { maxClues: 8, errorsAllowed: 3, suits: 5, allowDiscardAtMaxClues: false, replenishClues: false },
+  hard: { maxClues: 8, errorsAllowed: 2, suits: 6, allowDiscardAtMaxClues: false, replenishClues: false },
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {

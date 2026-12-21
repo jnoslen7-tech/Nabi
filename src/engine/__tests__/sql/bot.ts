@@ -56,6 +56,12 @@ function isPlayable(state: GameState, card: Card): boolean {
   return card.number === (state.stacks[card.color] ?? 0) + 1;
 }
 
+/** Written out here, not imported, so the bot doesn't inherit a mistake in the engine's own check. */
+function discardAllowed({ clues, settings }: GameState): boolean {
+  if (clues < settings.maxClues) return true;
+  return settings.replenishClues ? false : settings.allowDiscardAtMaxClues;
+}
+
 /** Cards still needed and not yet gone: how many copies remain outside the discard pile. */
 function copiesLeft(state: GameState, card: Card): number {
   const gone = state.discard.filter((c) => c.color === card.color && c.number === card.number).length;
@@ -133,7 +139,7 @@ export class Bot {
       const clue = legalClues(state, p)[0]?.clue ?? { kind: 'number', number: 1 };
       out.push({ kind: 'action', player: p, label: 'clue at 0 tokens', illegal: true, action: { type: 'clue', targetPlayer: other, clue } });
     }
-    if (!state.settings.allowDiscardAtMaxClues && state.clues >= state.settings.maxClues && this.rng() < 0.5) {
+    if (!discardAllowed(state) && this.rng() < 0.5) {
       out.push({ kind: 'action', player: p, label: 'discard at max clues', illegal: true, action: { type: 'discard', cardId: state.hands[p][0].id } });
     }
     return out;
@@ -142,8 +148,7 @@ export class Bot {
   legalAction(state: GameState): Step {
     const p = state.currentPlayer;
     const hand = state.hands[p];
-    const { maxClues, allowDiscardAtMaxClues } = state.settings;
-    const canDiscard = allowDiscardAtMaxClues || state.clues < maxClues;
+    const canDiscard = discardAllowed(state);
     const clues = state.clues > 0 ? legalClues(state, p) : [];
     const playable = hand.filter((c) => isPlayable(state, c));
 

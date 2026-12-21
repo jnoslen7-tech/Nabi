@@ -9,6 +9,7 @@ import { Sheet } from '../components/Sheet';
 import { EndScreenComparison, StatsButton, useGroupStats, type LoadStats } from '../components/Stats';
 import { Counters, DiscardGroups, Stacks } from '../components/Table';
 import {
+  canDiscard,
   maxScore,
   scoreBand,
   scoreFlavor,
@@ -205,7 +206,7 @@ export function GameScreen({
   };
 
   // ----- actions -----
-  const canDiscard = view.settings.allowDiscardAtMaxClues || view.clues < view.settings.maxClues;
+  const discardAllowed = canDiscard(view.settings, view.clues);
   const submitPlay = () => {
     if (selectedCardId === null) return;
     onAction({ type: 'play', cardId: selectedCardId, drawSide: prefs.drawSide });
@@ -456,7 +457,7 @@ export function GameScreen({
                 />
               )}
               {!myTurn && <p className="muted">Wait for your turn to play or discard</p>}
-              {myTurn && !canDiscard && <p className="muted">You can’t discard while all clue tokens are available</p>}
+              {myTurn && !discardAllowed && <p className="muted">You can’t discard while all clue tokens are available</p>}
             </div>
           ) : myTurn ? (
             <div className="dock-panel for-clue">{cluePicker}</div>
@@ -498,8 +499,8 @@ export function GameScreen({
                 <button
                   type="button"
                   className={`btn ${selectedCard ? 'solid' : ''}`}
-                  disabled={!myTurn || !selectedCard || !canDiscard}
-                  title={canDiscard ? '' : 'Cannot discard at max clue tokens'}
+                  disabled={!myTurn || !selectedCard || !discardAllowed}
+                  title={discardAllowed ? '' : 'Cannot discard at max clue tokens'}
                   onClick={submitDiscard}
                 >
                   Discard

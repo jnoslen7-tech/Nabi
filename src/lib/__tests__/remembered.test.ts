@@ -44,8 +44,16 @@ describe('remembered settings', () => {
   });
 
   it("returns the host's last-used settings, but not a player count", () => {
-    saveLastSettings({ playerCount: 3, maxClues: 6, errorsAllowed: 0, suits: 6, allowDiscardAtMaxClues: true });
-    expect(loadLastSettings()).toEqual({ playerCount: 2, maxClues: 6, errorsAllowed: 0, suits: 6, allowDiscardAtMaxClues: true });
+    const mine = { maxClues: 6, errorsAllowed: 0, suits: 6, allowDiscardAtMaxClues: true, replenishClues: true } as const;
+    saveLastSettings({ playerCount: 3, ...mine });
+    expect(loadLastSettings()).toEqual({ playerCount: 2, ...mine });
+  });
+
+  it('keeps settings saved before Replenishing Clues existed, with the rule off', () => {
+    store.set('hanabi-last-settings', '{"maxClues":6,"errorsAllowed":1,"suits":4,"allowDiscardAtMaxClues":true}');
+    expect(loadLastSettings()).toEqual({
+      playerCount: 2, maxClues: 6, errorsAllowed: 1, suits: 4, allowDiscardAtMaxClues: true, replenishClues: false,
+    });
   });
 
   it('falls back to Standard when what is stored is out of range or unreadable', () => {
@@ -55,6 +63,7 @@ describe('remembered settings', () => {
       '{"maxClues":8,"errorsAllowed":3,"suits":3,"allowDiscardAtMaxClues":false}',
       '{"maxClues":8.5,"errorsAllowed":3,"suits":5,"allowDiscardAtMaxClues":false}',
       '{"maxClues":8,"errorsAllowed":3,"suits":5}',
+      '{"maxClues":6,"errorsAllowed":3,"suits":5,"allowDiscardAtMaxClues":false,"replenishClues":"yes"}',
       'not json',
     ]) {
       store.set('hanabi-last-settings', bad);
