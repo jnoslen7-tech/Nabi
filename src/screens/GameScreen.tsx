@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomSnapshot } from '../backend';
-import { CardBack, CardFace, negativeInfoText } from '../components/Card';
+import type { SceneUi } from '../demo/scene';
+import { CardBack, CardFace, KnownInfo } from '../components/Card';
 import { FireworksLayer, useFireworks } from '../components/Fireworks';
+import { Bracket, CardBackArt, Firework, SuitLabel, SuitSymbol, Wordmark } from '../components/Ink';
+import { Sheet } from '../components/Sheet';
 import { EndScreenComparison, StatsButton, useGroupStats, type LoadStats } from '../components/Stats';
+import { Counters, DiscardGroups, Stacks } from '../components/Table';
 import {
   maxScore,
+  scoreBand,
   scoreFlavor,
   suitsFor,
   type Card,
@@ -15,6 +20,8 @@ import {
   type LogEntry,
 } from '../engine';
 import { clueText, formatLogEntry } from '../lib/format';
+import { assignGlyphs } from '../lib/glyphs';
+import { SUIT } from '../lib/ink';
 import type { PlayerPrefs } from '../lib/prefs';
 import { sfxClue, sfxDraw, sfxFirework, sfxPlay, sfxSizzle, sfxTurn } from '../lib/sound';
 
@@ -41,6 +48,7 @@ export function GameScreen({
   onBackToLobby,
   alertsControl,
   loadStats,
+  initialUi,
   error,
   clearError,
 }: {
@@ -56,6 +64,8 @@ export function GameScreen({
   alertsControl: ReactNode;
   /** Group stats from the server; undefined in demo mode. */
   loadStats?: LoadStats;
+  /** Demo scenes only: what to have open at the start. */
+  initialUi?: SceneUi;
   error: string | null;
   clearError: () => void;
 }) {
@@ -77,12 +87,18 @@ export function GameScreen({
   const clueColorOptions = CLUEABLE_COLORS.filter((c) => colorsInPlay.includes(c));
 
   // ----- selection / clue-building state -----
-  const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
-  const [clueTarget, setClueTarget] = useState<number | null>(partners.length === 1 ? partners[0] : null);
-  const [cluePick, setCluePick] = useState<Clue | null>(null);
-  const [logOpen, setLogOpen] = useState(false);
-  const [discardOpen, setDiscardOpen] = useState(false);
-  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState<number | null>(
+    () => view.ownHand[initialUi?.selectedPosition ?? -1]?.id ?? null,
+  );
+  const [clueTarget, setClueTarget] = useState<number | null>(
+    initialUi?.clueTarget ?? (partners.length === 1 ? partners[0] : null),
+  );
+  const [cluePick, setCluePick] = useState<Clue | null>(initialUi?.cluePick ?? null);
+  /** Phones open the clue picker from a button; wide screens always show it. */
+  const [clueOpen, setClueOpen] = useState(Boolean(initialUi?.cluePick));
+  const [logOpen, setLogOpen] = useState(initialUi?.sheet === 'log');
+  const [discardOpen, setDiscardOpen] = useState(initialUi?.sheet === 'discards');
+  const [prefsOpen, setPrefsOpen] = useState(initialUi?.sheet === 'preferences');
 
   // ----- animation state -----
   const [flashIds, setFlashIds] = useState<Set<number>>(new Set());
@@ -113,7 +129,7 @@ export function GameScreen({
         // Beat of suspense: flip at 350ms, result at 900ms, clear at 2000ms.
         window.setTimeout(() => {
           if (entry.success) {
-            launch({ big: entry.completedStack });
+            launch({ big: entry.completedStack, suit: entry.card.color });
             if (entry.completedStack) sfxFirework();
             else sfxPlay();
           } else {
@@ -141,9 +157,13 @@ export function GameScreen({
   }, [myTurn, prefs.vibrate]);
 
   // Reset transient selections when the turn moves on.
+  const shownTurn = useRef(view.turn);
   useEffect(() => {
+    if (shownTurn.current === view.turn) return;
+    shownTurn.current = view.turn;
     setSelectedCardId(null);
     setCluePick(null);
+    setClueOpen(false);
     if (partners.length === 1) setClueTarget(partners[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.turn]);
@@ -229,6 +249,7 @@ export function GameScreen({
     } else {
       setSelectedCardId((cur) => (cur === d.id ? null : d.id));
       setCluePick(null);
+      setClueOpen(false);
     }
   };
 
@@ -248,6 +269,7 @@ export function GameScreen({
     if (clueTarget === null || !cluePick) return;
     onAction({ type: 'clue', targetPlayer: clueTarget, clue: cluePick });
     setCluePick(null);
+    setClueOpen(false);
   };
 
   const clueWouldMatch = (clue: Clue): number => {
@@ -271,70 +293,160 @@ export function GameScreen({
   }, [cluePick, clueTarget, view.partnerHands]);
 
   const selectedCard = orderedOwnHand.find((c) => c.id === selectedCardId);
+  const glyphs = useMemo(() => assignGlyphs(view), [view]);
   const turnName = view.status !== 'playing' ? null : view.currentPlayer === me ? 'Your turn' : `${names[view.currentPlayer]}’s turn`;
-  const discardByColor = useMemo(() => {
-    const groups = new Map<Color, Card[]>();
-    for (const color of colorsInPlay) groups.set(color, []);
-    for (const c of view.discard) groups.get(c.color)?.push(c);
-    for (const cards of groups.values()) cards.sort((a, b) => a.number - b.number);
-    return groups;
-  }, [view.discard, colorsInPlay]);
-
   const disconnected = room.players.filter((p) => !p.connected);
 
+  const openClue = () => {
+    setSelectedCardId(null);
+    setClueOpen(true);
+  };
+  const closeClue = () => {
+    setCluePick(null);
+    setClueOpen(false);
+  };
+  const chooseTarget = (seat: number) => {
+    setClueTarget(seat);
+    setCluePick(null);
+  };
+
+  const cluePicker = (
+    <div className="picker">
+      <div className="picker-title">
+        {view.clues <= 0 ? (
+          <p className="muted">No clue tokens left. Play or discard.</p>
+        ) : partners.length > 1 ? (
+          <div className="picker-targets" role="group" aria-label="Who gets the clue">
+            <span>Clue</span>
+            {partners.map((seat) => (
+              <button
+                key={seat}
+                type="button"
+                className={clueTarget === seat ? 'active' : ''}
+                aria-pressed={clueTarget === seat}
+                onClick={() => chooseTarget(seat)}
+              >
+                {names[seat]}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p>
+            Clue {names[partners[0]]} <em>(costs 1 token)</em>
+          </p>
+        )}
+      </div>
+      <div className="clue-chips">
+        <div className="chip-row">
+          {clueColorOptions.map((color) => {
+            const n = clueWouldMatch({ kind: 'color', color });
+            const picked = cluePick?.kind === 'color' && cluePick.color === color;
+            return (
+              <button
+                key={color}
+                type="button"
+                className={`chip color suit-${color} ${picked ? 'picked' : ''}`}
+                aria-pressed={picked}
+                disabled={view.clues <= 0 || n === 0}
+                onClick={() => setCluePick({ kind: 'color', color })}
+                title={n === 0 ? 'No matching cards (clues must touch a card)' : `${n} card(s)`}
+              >
+                <SuitSymbol suit={color} />
+                <SuitLabel suit={color} />
+              </button>
+            );
+          })}
+        </div>
+        <div className="chip-row">
+          {([1, 2, 3, 4, 5] as CardNumber[]).map((number) => {
+            const n = clueWouldMatch({ kind: 'number', number });
+            const picked = cluePick?.kind === 'number' && cluePick.number === number;
+            return (
+              <button
+                key={number}
+                type="button"
+                className={`chip number ${picked ? 'picked' : ''}`}
+                aria-pressed={picked}
+                disabled={view.clues <= 0 || n === 0}
+                onClick={() => setCluePick({ kind: 'number', number })}
+                title={n === 0 ? 'No matching cards (clues must touch a card)' : `${n} card(s)`}
+              >
+                {number}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="screen game">
+    <div className={`screen game players-${view.settings.playerCount}`}>
       <FireworksLayer bursts={bursts} />
 
-      {/* ---- top bar ---- */}
-      <header className={`game-topbar ${myTurn ? 'my-turn' : ''}`}>
-        <span className="topbar-room">{room.roomCode}</span>
-        <span className="topbar-turn">{turnName ?? 'Game over'}</span>
-        <span className="topbar-actions">
-          {replayAvailable && (
-            <button type="button" className="icon-btn" title="Replay last clue" onClick={replayLastClue}>
-              ↻
-            </button>
-          )}
-          <button type="button" className="icon-btn" title="Preferences" onClick={() => setPrefsOpen(true)}>
-            ⚙
-          </button>
-        </span>
+      {/* ---- header ---- */}
+      <header className="game-header">
+        <div className="game-brand">
+          <Wordmark />
+          <p className="game-meta">
+            {room.roomCode} <span aria-hidden="true">·</span> Turn {view.turn}
+          </p>
+        </div>
+        <Counters view={view} className="in-header" onOpenDiscards={() => setDiscardOpen(true)} />
       </header>
 
+      {/* ---- whose turn ---- */}
+      <div className={`turn-ribbon ${myTurn ? 'my-turn' : ''}`}>
+        <span className="ribbon-side">
+          {replayAvailable && (
+            <button type="button" className="icon-btn" title="Replay last clue" onClick={replayLastClue}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4.5 12A7.5 7.5 0 1 0 7 6.4M7.4 2.6L6.8 6.8L11 7.4" />
+              </svg>
+              Last clue
+            </button>
+          )}
+        </span>
+        <strong role="status">{turnName ?? 'Game over'}</strong>
+        <span className="ribbon-side end">
+          <button type="button" className="icon-btn" aria-label="Preferences" title="Preferences" onClick={() => setPrefsOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7H13M19 7H21M3 17H5M11 17H21" />
+              <circle cx="16" cy="7" r="2.8" />
+              <circle cx="8" cy="17" r="2.8" />
+            </svg>
+          </button>
+        </span>
+      </div>
+
       {view.finalTurnsRemaining !== null && !gameOver && (
-        <p className="final-turns">Deck empty — {view.finalTurnsRemaining} turn{view.finalTurnsRemaining === 1 ? '' : 's'} left</p>
+        <p className="notice">Deck empty: {view.finalTurnsRemaining} turn{view.finalTurnsRemaining === 1 ? '' : 's'} left</p>
       )}
       {disconnected.length > 0 && (
-        <p className="final-turns">waiting for {disconnected.map((p) => p.name).join(', ')}…</p>
+        <p className="notice">Waiting for {disconnected.map((p) => p.name).join(', ')}…</p>
       )}
 
       {/* ---- partners ---- */}
       <section className="partners">
         {partners.map((seat) => {
-          const isTarget = myTurn && clueTarget === seat;
+          const isTarget = myTurn && partners.length > 1 && clueTarget === seat;
           return (
             <div
               key={seat}
-              className={`partner ${view.currentPlayer === seat && !gameOver ? 'their-turn' : ''} ${isTarget ? 'clue-target' : ''}`}
+              className={`partner ${isTarget ? 'clue-target' : ''}`}
               onClick={() => {
-                if (myTurn && view.clues > 0 && partners.length > 1) {
-                  setClueTarget(seat);
-                  setCluePick(null);
-                }
+                if (myTurn && view.clues > 0 && partners.length > 1) chooseTarget(seat);
               }}
             >
-              <p className="partner-name">
-                {names[seat]}
-                {view.currentPlayer === seat && !gameOver ? ' ◂' : ''}
-              </p>
+              <Bracket active={view.currentPlayer === seat && !gameOver}>{names[seat]}’s hand</Bracket>
               <div className="hand">
                 {(view.partnerHands[seat] ?? []).map((card) => (
                   <CardFace
                     key={card.id}
                     card={card}
                     knowledge={view.partnerKnowledge[card.id]}
-                    flashing={flashIds.has(card.id) || previewIds.has(card.id)}
+                    flashing={flashIds.has(card.id)}
+                    touched={previewIds.has(card.id)}
                   />
                 ))}
               </div>
@@ -343,150 +455,26 @@ export function GameScreen({
         })}
       </section>
 
-      {/* ---- table center: stacks + side info ---- */}
-      <section className="table-center">
-        <div className="stacks">
-          {colorsInPlay.map((color) => {
-            const height = view.stacks[color] ?? 0;
-            const dead = view.deadStacks.includes(color);
-            return (
-              <div key={color} className={`stack color-${color} ${dead ? 'dead' : ''} ${height === 5 ? 'complete' : ''}`}>
-                <span className="stack-number">{height > 0 ? height : '·'}</span>
-                {dead && <span className="stack-dead-mark" title="This stack can no longer be completed">✕</span>}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="side-info">
-          <div className="tokens" title="Clue tokens">
-            {Array.from({ length: view.settings.maxClues }, (_, i) => (
-              <span key={i} className={`token clue ${i < view.clues ? 'full' : ''}`} />
-            ))}
-          </div>
-          <div className="tokens" title="Errors remaining">
-            {Array.from({ length: view.settings.errorsAllowed + 1 }, (_, i) => (
-              <span key={i} className={`token fuse ${i < view.errors ? 'burned' : ''}`} />
-            ))}
-          </div>
-          <div className="deck-discard">
-            <span className="deck-count" title="Cards left in deck">🂠 {view.deckCount}</span>
-            <button type="button" className="ghost-btn small" onClick={() => setDiscardOpen(true)}>
-              Discards ({view.discard.length})
-            </button>
-          </div>
-        </div>
+      {/* ---- stacks, and the counters on wide screens ---- */}
+      <section className="table-center" aria-label="Fireworks stacks">
+        <Stacks view={view} />
+        <Counters view={view} className="in-table" onOpenDiscards={() => setDiscardOpen(true)} />
       </section>
 
       {/* ---- latest log line ---- */}
-      <button type="button" className="log-ticker" onClick={() => setLogOpen(true)}>
-        {[...view.log]
-          .reverse()
-          .map((e) => formatLogEntry(e, names, me, !prefs.clueIndicators))
-          .find((t) => t) ?? 'Game started — good luck! Tap for log.'}
+      <button type="button" className="log-ticker frame" onClick={() => setLogOpen(true)}>
+        <span className="ticker-text">
+          {[...view.log]
+            .reverse()
+            .map((e) => formatLogEntry(e, names, me, !prefs.clueIndicators))
+            .find((t) => t) ?? 'Game started. Good luck!'}
+        </span>
+        <span className="ticker-more">Log</span>
       </button>
-
-      {/* ---- clue panel (your turn) ---- */}
-      {myTurn && selectedCardId === null && (
-        <section className="clue-panel">
-          {partners.length > 1 && clueTarget === null && <p className="muted center">Tap a partner to clue them</p>}
-          {clueTarget !== null && (
-            <>
-              <p className="clue-panel-title">
-                {view.clues > 0 ? (
-                  <>Clue {names[clueTarget]} <span className="muted">(costs 1 token)</span></>
-                ) : (
-                  <span className="muted">No clue tokens — play or discard</span>
-                )}
-              </p>
-              <div className="clue-chips">
-                {clueColorOptions.map((color) => {
-                  const n = clueWouldMatch({ kind: 'color', color });
-                  return (
-                    <button
-                      key={color}
-                      type="button"
-                      className={`chip swatch-${color} ${cluePick?.kind === 'color' && cluePick.color === color ? 'picked' : ''}`}
-                      disabled={view.clues <= 0 || n === 0}
-                      onClick={() => setCluePick({ kind: 'color', color })}
-                      title={n === 0 ? 'No matching cards (clues must touch a card)' : `${n} card(s)`}
-                    />
-                  );
-                })}
-                {([1, 2, 3, 4, 5] as CardNumber[]).map((number) => {
-                  const n = clueWouldMatch({ kind: 'number', number });
-                  return (
-                    <button
-                      key={number}
-                      type="button"
-                      className={`chip number ${cluePick?.kind === 'number' && cluePick.number === number ? 'picked' : ''}`}
-                      disabled={view.clues <= 0 || n === 0}
-                      onClick={() => setCluePick({ kind: 'number', number })}
-                      title={n === 0 ? 'No matching cards (clues must touch a card)' : `${n} card(s)`}
-                    >
-                      {number}
-                    </button>
-                  );
-                })}
-              </div>
-              {cluePick && (
-                <div className="confirm-row">
-                  <button type="button" className="primary-btn slim" onClick={submitClue}>
-                    Clue {clueText(cluePick)} → {names[clueTarget]}
-                  </button>
-                  <button type="button" className="ghost-btn small" onClick={() => setCluePick(null)}>
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-      )}
-
-      {/* ---- selected own card actions ---- */}
-      {selectedCard && (
-        <section className="clue-panel">
-          {prefs.clueIndicators && (
-            <p className="muted center known-line">
-              {selectedCard.knowledge.cluedColors.length > 0 || selectedCard.knowledge.cluedNumber !== null
-                ? `Clued: ${[
-                    ...selectedCard.knowledge.cluedColors,
-                    ...(selectedCard.knowledge.cluedNumber !== null ? [String(selectedCard.knowledge.cluedNumber)] : []),
-                  ].join(' · ')}`
-                : 'No clues on this card'}
-              {negativeInfoText(selectedCard.knowledge) ? ` — ${negativeInfoText(selectedCard.knowledge)}` : ''}
-            </p>
-          )}
-          {myTurn ? (
-            <div className="confirm-row">
-              <button type="button" className="primary-btn slim" onClick={submitPlay}>
-                Play ▸
-              </button>
-              <button
-                type="button"
-                className="primary-btn slim secondary"
-                disabled={!canDiscard}
-                title={canDiscard ? '' : 'Cannot discard at max clue tokens'}
-                onClick={submitDiscard}
-              >
-                Discard
-              </button>
-              <button type="button" className="ghost-btn small" onClick={() => setSelectedCardId(null)}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <p className="muted center">Wait for your turn to play or discard</p>
-          )}
-        </section>
-      )}
 
       {/* ---- own hand ---- */}
       <section className="own-hand-area">
-        <p className="own-hand-label">
-          your hand <span className="muted">(drag to reorder)</span>
-        </p>
+        <Bracket active={myTurn}>Your hand</Bracket>
         <div className="hand own" ref={handRef}>
           {orderedOwnHand.map((c) => (
             <div
@@ -500,6 +488,7 @@ export function GameScreen({
             >
               <CardBack
                 knowledge={c.knowledge}
+                glyph={glyphs.get(c.id)}
                 showIndicators={prefs.clueIndicators}
                 flashing={flashIds.has(c.id)}
                 selected={selectedCardId === c.id}
@@ -507,7 +496,69 @@ export function GameScreen({
             </div>
           ))}
         </div>
+        <p className="own-hand-hint">{myTurn ? 'Tap a card to play or discard it. ' : ''}Drag to reorder.</p>
       </section>
+
+      {/* ---- your move: pick a clue, or play / discard the selected card ---- */}
+      {!gameOver && (
+        <section className={`dock ${clueOpen ? 'clue-open' : ''} ${selectedCard ? 'has-card' : ''}`} aria-label="Your move">
+          {selectedCard ? (
+            <div className="dock-panel">
+              {prefs.clueIndicators && <KnownInfo knowledge={selectedCard.knowledge} />}
+              {!myTurn && <p className="muted">Wait for your turn to play or discard</p>}
+              {myTurn && !canDiscard && <p className="muted">You can’t discard while all clue tokens are available</p>}
+            </div>
+          ) : myTurn ? (
+            <div className="dock-panel for-clue">{cluePicker}</div>
+          ) : (
+            <div className="dock-panel for-waiting">
+              <p className="muted">Waiting for {names[view.currentPlayer]}</p>
+            </div>
+          )}
+
+          <div className="actions">
+            {cluePick ? (
+              <>
+                <button type="button" className="btn quiet" onClick={closeClue}>
+                  Cancel
+                </button>
+                <button type="button" className="btn primary grow" onClick={submitClue}>
+                  Clue {names[clueTarget!]}: {clueText(cluePick)}
+                </button>
+              </>
+            ) : (
+              <>
+                {selectedCard ? (
+                  <button type="button" className="btn quiet" onClick={() => setSelectedCardId(null)}>
+                    Cancel
+                  </button>
+                ) : clueOpen ? (
+                  <button type="button" className="btn quiet clue-toggle" onClick={closeClue}>
+                    Cancel
+                  </button>
+                ) : (
+                  <button type="button" className="btn clue-toggle" disabled={!myTurn || view.clues <= 0} onClick={openClue}>
+                    Clue
+                    <small>{view.clues > 0 ? 'costs 1 token' : 'no tokens left'}</small>
+                  </button>
+                )}
+                <button type="button" className={`btn ${selectedCard ? 'primary' : ''}`} disabled={!myTurn || !selectedCard} onClick={submitPlay}>
+                  Play
+                </button>
+                <button
+                  type="button"
+                  className={`btn ${selectedCard ? 'solid' : ''}`}
+                  disabled={!myTurn || !selectedCard || !canDiscard}
+                  title={canDiscard ? '' : 'Cannot discard at max clue tokens'}
+                  onClick={submitDiscard}
+                >
+                  Discard
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {error && (
         <button type="button" className="error-toast" onClick={clearError}>
@@ -518,11 +569,13 @@ export function GameScreen({
       {/* ---- play reveal drama ---- */}
       {reveal && (
         <div className="reveal-overlay" key={reveal.key}>
-          <div className={`reveal-card color-${reveal.card.color} ${reveal.success ? 'success' : 'failure'}`}>
+          <div className={`reveal-card ${reveal.success ? 'success' : 'failure'}`}>
             <div className="reveal-inner">
-              <div className="reveal-front">花</div>
+              <div className="card back reveal-front">
+                <CardBackArt />
+              </div>
               <div className="reveal-back">
-                <span className="card-number">{reveal.card.number}</span>
+                <CardFace card={reveal.card} />
               </div>
             </div>
           </div>
@@ -534,124 +587,117 @@ export function GameScreen({
 
       {/* ---- discard drawer ---- */}
       {discardOpen && (
-        <div className="overlay" onClick={() => setDiscardOpen(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>Discard pile</h2>
-            {view.discard.length === 0 && <p className="muted">Nothing discarded yet.</p>}
-            {colorsInPlay.map((color) => {
-              const cards = discardByColor.get(color) ?? [];
-              if (cards.length === 0) return null;
-              return (
-                <div key={color} className="discard-row">
-                  {cards.map((card) => (
-                    <CardFace key={card.id} card={card} small />
-                  ))}
-                </div>
-              );
-            })}
-            <button type="button" className="ghost-btn" onClick={() => setDiscardOpen(false)}>Close</button>
-          </div>
-        </div>
+        <Sheet onClose={() => setDiscardOpen(false)}>
+          <h2>Discard pile</h2>
+          {view.discard.length === 0 ? <p className="muted">Nothing discarded yet.</p> : <DiscardGroups view={view} />}
+          <button type="button" className="ghost-btn" onClick={() => setDiscardOpen(false)}>Close</button>
+        </Sheet>
       )}
 
       {/* ---- full log ---- */}
       {logOpen && (
-        <div className="overlay" onClick={() => setLogOpen(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>Action log</h2>
-            <ul className="log-list">
-              {view.log
-                .map((entry, i) => ({ entry, i, text: formatLogEntry(entry, names, me, !prefs.clueIndicators) }))
-                .filter((x) => x.text)
-                .reverse()
-                .map((x) => (
-                  <li key={x.i}>{x.text}</li>
-                ))}
-            </ul>
-            <button type="button" className="ghost-btn" onClick={() => setLogOpen(false)}>Close</button>
-          </div>
-        </div>
+        <Sheet onClose={() => setLogOpen(false)}>
+          <h2>Action log</h2>
+          <ul className="log-list">
+            {view.log
+              .map((entry, i) => ({ entry, i, text: formatLogEntry(entry, names, me, !prefs.clueIndicators) }))
+              .filter((x) => x.text)
+              .reverse()
+              .map((x) => (
+                <li key={x.i}>{x.text}</li>
+              ))}
+          </ul>
+          <button type="button" className="ghost-btn" onClick={() => setLogOpen(false)}>Close</button>
+        </Sheet>
       )}
 
       {/* ---- preferences ---- */}
       {prefsOpen && (
-        <div className="overlay" onClick={() => setPrefsOpen(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <h2>Your preferences</h2>
+        <Sheet onClose={() => setPrefsOpen(false)}>
+          <h2>Your preferences</h2>
+          <label className="setting-row checkbox">
+            <input
+              type="checkbox"
+              checked={prefs.clueIndicators}
+              onChange={(e) => updatePrefs({ clueIndicators: e.target.checked })}
+            />
+            <span>
+              Clue indicators on my cards
+              <em className="muted block">off = expert mode: remember clues yourself</em>
+            </span>
+          </label>
+          <label className="setting-row checkbox">
+            <span>New cards enter on the</span>
+            <div className="segmented small">
+              <button type="button" className={prefs.drawSide === 'left' ? 'active' : ''} onClick={() => updatePrefs({ drawSide: 'left' })}>left</button>
+              <button type="button" className={prefs.drawSide === 'right' ? 'active' : ''} onClick={() => updatePrefs({ drawSide: 'right' })}>right</button>
+            </div>
+          </label>
+          <label className="setting-row checkbox">
+            <input type="checkbox" checked={prefs.sound} onChange={(e) => updatePrefs({ sound: e.target.checked })} />
+            <span>Soft sound effects</span>
+          </label>
+          {canVibrate && (
             <label className="setting-row checkbox">
-              <input
-                type="checkbox"
-                checked={prefs.clueIndicators}
-                onChange={(e) => updatePrefs({ clueIndicators: e.target.checked })}
-              />
-              <span>
-                Clue indicators on my cards
-                <em className="muted block">off = expert mode: remember clues yourself</em>
-              </span>
+              <input type="checkbox" checked={prefs.vibrate} onChange={(e) => updatePrefs({ vibrate: e.target.checked })} />
+              <span>Vibrate on my turn</span>
             </label>
-            <label className="setting-row checkbox">
-              <span>New cards enter on the</span>
-              <div className="segmented small">
-                <button type="button" className={prefs.drawSide === 'left' ? 'active' : ''} onClick={() => updatePrefs({ drawSide: 'left' })}>left</button>
-                <button type="button" className={prefs.drawSide === 'right' ? 'active' : ''} onClick={() => updatePrefs({ drawSide: 'right' })}>right</button>
-              </div>
-            </label>
-            <label className="setting-row checkbox">
-              <input type="checkbox" checked={prefs.sound} onChange={(e) => updatePrefs({ sound: e.target.checked })} />
-              <span>Soft sound effects</span>
-            </label>
-            {canVibrate && (
-              <label className="setting-row checkbox">
-                <input type="checkbox" checked={prefs.vibrate} onChange={(e) => updatePrefs({ vibrate: e.target.checked })} />
-                <span>Vibrate on my turn</span>
-              </label>
-            )}
-            {alertsControl}
-            <button type="button" className="ghost-btn" onClick={() => setPrefsOpen(false)}>Done</button>
-          </div>
-        </div>
+          )}
+          {alertsControl}
+          <button type="button" className="ghost-btn" onClick={() => setPrefsOpen(false)}>Done</button>
+        </Sheet>
       )}
 
       {/* ---- end screen ---- */}
       {/* Hidden while the log is open: same z-index, and the end screen would cover it. */}
       {gameOver && !reveal && !logOpen && (
-        <div className="overlay end">
-          <div className="sheet end-sheet">
-            <h2 className="end-title">
-              {view.status === 'won' ? 'Perfect show! 🎆' : view.status === 'lost' ? 'The fuses ran out 💨' : 'The show is over'}
-            </h2>
-            <p className="end-score">
-              {view.score} <span className="muted">/ {maxScore(view.settings)}</span>
+        <Sheet className="end">
+          <h2 className="end-title">
+            {view.status === 'won' ? 'A perfect show' : view.status === 'lost' ? 'The fuses ran out' : 'The show is over'}
+          </h2>
+          <div className="end-score">
+            <svg viewBox="-50 -50 100 100" aria-hidden="true">
+              <Firework
+                suit={view.status === 'won' ? 'rainbow' : 'red'}
+                level={Math.max(1, scoreBand(view.score, maxScore(view.settings))) as CardNumber}
+                radius={49}
+                hole={26}
+              />
+            </svg>
+            <p>
+              {view.score} <span>/ {maxScore(view.settings)}</span>
             </p>
-            <p className="end-flavor">{scoreFlavor(view.score, maxScore(view.settings))}</p>
-            {groupStats && <EndScreenComparison stats={groupStats} score={view.score} settings={view.settings} />}
-            <div className="stacks end-stacks">
-              {colorsInPlay.map((color) => (
-                <div key={color} className={`stack color-${color} ${ (view.stacks[color] ?? 0) === 5 ? 'complete' : ''}`}>
-                  <span className="stack-number">{view.stacks[color] || '·'}</span>
-                </div>
-              ))}
-            </div>
-            {isHost ? (
-              <div className="confirm-row">
-                <button type="button" className="primary-btn slim" onClick={onRematch}>
-                  Rematch 🎇
-                </button>
-                <button type="button" className="ghost-btn" onClick={onBackToLobby}>
-                  Change settings
-                </button>
-              </div>
-            ) : (
-              <p className="muted center">Waiting for the host to start a rematch…</p>
-            )}
-            <div className="confirm-row">
-              <button type="button" className="ghost-btn small" onClick={() => setLogOpen(true)}>
-                View log
-              </button>
-              {loadStats && <StatsButton load={loadStats} small />}
-            </div>
           </div>
-        </div>
+          <p className="end-flavor">{scoreFlavor(view.score, maxScore(view.settings))}</p>
+          {groupStats && <EndScreenComparison stats={groupStats} score={view.score} settings={view.settings} />}
+          <ul className="end-stacks">
+            {colorsInPlay.map((color) => (
+              <li key={color} className={`suit-${color}`} aria-label={`${SUIT[color].name}: ${view.stacks[color] ?? 0} of 5`}>
+                <SuitSymbol suit={color} />
+                <strong>{view.stacks[color] ?? 0}</strong>
+                <SuitLabel suit={color} />
+              </li>
+            ))}
+          </ul>
+          {isHost ? (
+            <div className="actions">
+              <button type="button" className="btn primary" onClick={onRematch}>
+                Rematch
+              </button>
+              <button type="button" className="btn" onClick={onBackToLobby}>
+                Change settings
+              </button>
+            </div>
+          ) : (
+            <p className="muted center">Waiting for the host to start a rematch…</p>
+          )}
+          <div className="confirm-row">
+            <button type="button" className="ghost-btn small" onClick={() => setLogOpen(true)}>
+              View log
+            </button>
+            {loadStats && <StatsButton load={loadStats} small initiallyOpen={initialUi?.sheet === 'stats'} />}
+          </div>
+        </Sheet>
       )}
     </div>
   );

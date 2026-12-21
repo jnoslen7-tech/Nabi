@@ -35,6 +35,11 @@ export class MockBackend implements GameBackend {
   private rooms = new Map<string, MockRoom>();
   private nextId = 1;
 
+  /** Demo scenes only (src/demo): open a room in a prepared state. */
+  seedRoom(info: RoomInfo, game: GameState | null): void {
+    this.rooms.set(info.roomCode, { info, game, subscribers: new Map() });
+  }
+
   private getRoom(roomCode: string): MockRoom {
     const room = this.rooms.get(roomCode.toUpperCase());
     if (!room) throw new Error(`Room ${roomCode} not found`);

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getBackend, type RoomSnapshot } from './backend';
+import { getBackend, MockBackend, type RoomSnapshot } from './backend';
 import { StatsButton } from './components/Stats';
 import { TurnAlerts } from './components/TurnAlerts';
+import { requestedScene, type Scene } from './demo/scene';
 import type { GameAction, GameSettings } from './engine';
 import {
   loadLastName,
@@ -43,6 +44,27 @@ export default function App() {
   const [homeRoomCode, setHomeRoomCode] = useState(() =>
     new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? null,
   );
+
+  // Demo mode only: `?scene=midgame` opens a prepared state (see src/demo/scene.ts).
+  const [scene, setScene] = useState<Scene | null>(null);
+  useEffect(() => {
+    const name = requestedScene(backend.isMock, window.location.search);
+    if (!name || !(backend instanceof MockBackend)) return;
+    let live = true;
+    void import('./demo/scenes').then(({ buildScene }) => {
+      if (!live) return;
+      const built = buildScene(name);
+      backend.seedRoom(built.info, built.game);
+      const seats = built.info.players.map((p) => ({ roomCode: built.info.roomCode, playerId: p.id, name: p.name }));
+      setAutoFollow(false);
+      setScene(built);
+      setLocalSeats(seats);
+      setSession(seats[0]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [backend]);
 
   // Subscribe to the active seat's snapshots.
   useEffect(() => {
@@ -139,10 +161,12 @@ export default function App() {
     });
 
   // Stable per seat, so the end screen fetches once per finished game.
+  const sceneStats = scene?.stats;
   const loadSessionStats = useCallback(() => {
+    if (sceneStats) return Promise.resolve(sceneStats);
     if (!session) return Promise.reject(new Error('Not in a room'));
     return backend.getStats(session.roomCode, session.playerId);
-  }, [backend, session]);
+  }, [backend, session, sceneStats]);
 
   const withSession = (fn: (s: Session) => Promise<void>) =>
     run(async () => {
@@ -162,7 +186,7 @@ export default function App() {
 
   const demoBanner = backend.isMock && (
     <div className="demo-banner">
-      Demo mode — no backend connected
+      <span>Demo mode: no backend connected</span>
       {localSeats.length > 1 && session && (
         <span className="seat-switcher">
           {localSeats.map((s) => (
@@ -216,7 +240,7 @@ export default function App() {
 
   const alertsControl = <TurnAlerts backend={backend} seat={session} />;
   // Stats live on the server: none in demo mode.
-  const loadStats = backend.supportsStats ? loadSessionStats : undefined;
+  const loadStats = backend.supportsStats || sceneStats ? loadSessionStats : undefined;
 
   if (snapshot.room.phase === 'lobby' || !snapshot.view) {
     return (
@@ -244,7 +268,8 @@ export default function App() {
         key={session.playerId}
         snapshot={snapshot}
         playerId={session.playerId}
-        prefs={prefs}
+        prefs={scene?.expert ? { ...prefs, clueIndicators: false } : prefs}
+        initialUi={scene?.ui}
         updatePrefs={updatePrefs}
         onAction={submitAction}
         onReorder={reorder}

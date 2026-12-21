@@ -63,7 +63,15 @@ Build a web app for the cooperative card game **Hanabi**, played by 2–3 humans
 
 ## Design direction
 
-- **Theme:** lean into the name — *hanabi* means fireworks in Japanese. Night-sky palette (deep indigo/navy), cards and stacks glowing like lanterns, paper-texture accents, fireworks bursts as the reward animation. Serene and warm, not arcade-loud.
+- **Theme: ink and paper.** *Hanabi* means fireworks in Japanese; draw them as ink prints on warm washi paper. Serene and warm, not arcade-loud. (This replaced the original night-sky theme.)
+- **References:** [`design/reference/ink-and-paper-phone.png`](design/reference/ink-and-paper-phone.png) is the primary layout reference; [`ink-and-paper-desktop.png`](design/reference/ink-and-paper-desktop.png) guides iPad and laptop. Both set the mood and the components. They are not pixel specs, and their numbers and game states are made up.
+- **Color:** paper background with a faint generated texture, sumi-black ink, one vermilion accent, and a muted ink tint per suit. All colors are CSS variables at the top of `src/styles.css`.
+- **Type:** a classical serif for the wordmark, headings and card numerals, a matching mincho for Japanese (subset to the characters used), and a clean sans for small labels. Self-hosted and preloaded, so cards never render in a fallback font.
+- **Frames:** hairline double frames with small notched corners, heavy enough to read on a phone.
+- **Suits always carry three cues,** never color alone: an ink tint, a symbol and a kanji label. Red 赤 sun disc, yellow 黄 ginkgo leaf, green 緑 pine sprig, blue 青 wave, white 白 snowflake, multicolor 虹 rainbow arc (never 紫, which means purple). They must hold up in grayscale and under color-blindness simulation.
+- **Card backs** carry an identity glyph (lantern, fan, koi, crane, kite, umbrella, wind chime, torii, kettle, daruma) so you can follow a face-down card as you reorder your hand. A glyph says nothing about the card's color or number, and never looks like a suit symbol. With clue indicators off, the back shows the glyph and nothing else.
+- **Contrast:** text meets WCAG AA.
+- **Checking it:** `npm run shots` captures every demo scene (`?scene=midgame`, demo mode only) at phone, tablet and desktop size into `design/screenshots/`. Compare against the references after each visual change and commit the result.
 - **Vibe references:** the calm minimalism of *Mini Metro / Monument Valley*, the cozy tactile polish of digital *Wingspan*, the friction-free room-code flow of *Jackbox* or online *Codenames* (open link, type name, you’re in — no accounts required to play).
 - **Functional reference:** study *hanab.live*‘s layout conventions for hidden-hand display, clue badges, and discard visibility — it’s the standard among serious players — but make ours dramatically warmer and more beautiful; hanab.live is a spreadsheet with cards.
 - **Sound:** soft optional SFX — a paper slide on draw, a chime on a successful play, a distant firework on completing a stack. **Default off** (players will be on FaceTime/Zoom); easy toggle to turn on.
