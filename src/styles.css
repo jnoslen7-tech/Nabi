@@ -692,7 +692,7 @@ input[type='checkbox'] { accent-color: var(--vermilion); }
 .home-art { display: block; width: min(78vw, 330px); margin: 0 auto 14px; }
 .home-art .stems path { fill: none; stroke: var(--ink-line); stroke-width: 0.8; }
 .home-hero .wordmark { font-size: 2.35rem; }
-.tagline { margin-top: 12px; font: italic 500 1.2rem var(--serif); color: var(--ink-soft); }
+.tagline { margin-top: 10px; font: italic 500 1rem var(--serif); color: var(--ink-soft); }
 .home-form { display: flex; flex-direction: column; gap: 14px; max-width: 400px; width: 100%; margin: 0 auto; padding: 22px 18px; }
 
 /* ——— lobby ——— */
